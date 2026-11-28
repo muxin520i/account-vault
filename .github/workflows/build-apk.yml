@@ -36,21 +36,21 @@ jobs:
         env:
           ATLAS_KEYSTORE: ${{ runner.temp }}/accountvault.jks
           ATLAS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ATLAS_BUILD: 30
-          ATLAS_VERSION: 3.1
+          ATLAS_BUILD: 31
+          ATLAS_VERSION: 3.2
         run: |
           ./gradlew --no-daemon assembleRelease
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.1.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.2.apk"
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1
-          name: 账号仓库 v3.1（EXE修复滚动后设置菜单被顶栏遮挡；EXE删除关系图页）
-          files: account-vault-native-v3.1.apk
+          tag_name: v3.2
+          name: 账号仓库 v3.2（APK修复返回键：二级页先返回上一页，根目录双击退出（提示后2秒内二次返回才退出））
+          files: account-vault-native-v3.2.apk
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

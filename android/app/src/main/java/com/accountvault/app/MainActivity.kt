@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +114,8 @@ class MainActivity : ComponentActivity() {
 }
 
 object ThemeFX { var origin = Offset.Zero; var request: ((String) -> Unit)? = null }
+// 双击退出计时：任何「返回上一页」动作都会清零，确保回到根页面后第一次返回必定提示
+object NavBack { var lastExitTap = 0L }
 
 @Composable
 fun AtlasRoot(startTab: Int) {
@@ -168,8 +171,21 @@ fun Shell(startTab: Int) {
   var dir by remember { mutableIntStateOf(1) }
   val hap = haptics()
   val sheetUp = Store.routes.isNotEmpty()
+  val ctx = LocalContext.current
   val backScale by animateFloatAsState(if (sheetUp) 0.94f else 1f, calm(), label = "back")
+  // 进入弹层时清零双击计时，回到根页面后第一次返回必定给出提示
+  LaunchedEffect(sheetUp) { if (sheetUp) NavBack.lastExitTap = 0L }
+  // 有弹层/二级页时交给它们自己的 BackHandler 先返回上一页；这里只在根页面处理双击退出
   BackHandler(enabled = sheetUp) { Store.pop() }
+  BackHandler(enabled = !sheetUp) {
+    val now = System.currentTimeMillis()
+    if (now - NavBack.lastExitTap < 2000L) {
+      (ctx as? android.app.Activity)?.finish()
+    } else {
+      NavBack.lastExitTap = now
+      Store.show("再按一次返回键退出")
+    }
+  }
 
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().graphicsLayer { scaleX = backScale; scaleY = backScale }.clip(RoundedCornerShape(if (sheetUp) 28.dp else 0.dp))) {

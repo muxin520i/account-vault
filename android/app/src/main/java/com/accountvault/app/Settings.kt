@@ -1,6 +1,7 @@
 package com.accountvault.app
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -103,6 +104,8 @@ fun syncStatus(): String = when (Sync.state) {
 @Composable
 fun SettingsSheet(inTab: Boolean = false) {
   var page by remember { mutableStateOf("main") }
+  // 返回键先回到设置主页，而不是直接退出 App（主页时交给 Shell 的双击退出逻辑）
+  BackHandler(enabled = page != "main") { page = "main"; NavBack.lastExitTap = 0L }
   AnimatedContent(page, transitionSpec = {
     if (targetState != "main") (slideInHorizontally(calm()) { it } + fadeIn()) togetherWith (slideOutHorizontally(calm()) { -it / 3 } + fadeOut())
     else (slideInHorizontally(calm()) { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally(calm()) { it } + fadeOut())
