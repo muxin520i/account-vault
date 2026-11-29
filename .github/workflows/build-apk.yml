@@ -36,21 +36,21 @@ jobs:
         env:
           ATLAS_KEYSTORE: ${{ runner.temp }}/accountvault.jks
           ATLAS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ATLAS_BUILD: 32
-          ATLAS_VERSION: 3.3
+          ATLAS_BUILD: 33
+          ATLAS_VERSION: 3.4
         run: |
           ./gradlew --no-daemon assembleRelease
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.3.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.4.apk"
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.3
-          name: 账号仓库 v3.3（四端首次安装默认主题改为浅色（不影响老用户已保存选择）））
-          files: account-vault-native-v3.3.apk
+          tag_name: v3.4
+          name: 账号仓库 v3.4（统一标题为账号仓库；网页版导航恢复iOS底部横排）））
+          files: account-vault-native-v3.4.apk
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
