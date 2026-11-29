@@ -351,7 +351,7 @@ final class Store {
   private(set) var index = AtlasIndex()
   var privacy: Bool = UserDefaults.standard.bool(forKey: "atlas.privacy") { didSet { UserDefaults.standard.set(privacy, forKey: "atlas.privacy") } }
   var kind: String = Store.savedKind() { didSet { UserDefaults.standard.set(kind, forKey: "atlas.kind") } }
-  var theme: String = UserDefaults.standard.string(forKey: "atlas.theme") ?? "dark" { didSet { UserDefaults.standard.set(theme, forKey: "atlas.theme") } }
+  var theme: String = UserDefaults.standard.string(forKey: "atlas.theme") ?? "light" { didSet { UserDefaults.standard.set(theme, forKey: "atlas.theme") } }
   var activeID: String? = nil
   var route: Route? = nil
   var toast: Toast? = nil

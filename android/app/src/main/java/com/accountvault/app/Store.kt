@@ -41,7 +41,7 @@ object Store {
   var data by mutableStateOf(AtlasData())
   var privacy by mutableStateOf(false)
   var kind by mutableStateOf("email")
-  var theme by mutableStateOf("dark")
+  var theme by mutableStateOf("light")
   var activeID by mutableStateOf<String?>(null)
   /** sheet stack: the last one is on top (iOS presents a sheet over a sheet) */
   var routes by mutableStateOf(listOf<Entry>())
@@ -62,7 +62,7 @@ object Store {
     file = File(ctx.filesDir, "atlas.json")
     privacy = prefs.getBoolean("atlas.privacy", false)
     kind = prefs.getString("atlas.kind", "email")?.takeIf { it in KINDS } ?: "email"
-    theme = prefs.getString("atlas.theme", "dark") ?: "dark"
+    theme = prefs.getString("atlas.theme", "light") ?: "light"
     // Data protection: keep the last copy that opened fine (atlas.prev.json) so an update can never
     // be the only copy; if the live file can't be read, set it aside and fall back to the last good copy.
     val raw = if (file.exists()) runCatching { file.readText() }.getOrNull() else null
