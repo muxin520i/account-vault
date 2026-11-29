@@ -569,7 +569,7 @@
     const from = TABS.indexOf(ui.tab); ui.tab = tab;
     const idx = TABS.indexOf(tab), th = $('#tabThumb');
     $$('#tabbar button').forEach((b, k) => b.classList.toggle('active', k === idx));
-    th.style.transform = `translateY(${idx * 54}px)`;
+    th.style.transform = `translateX(${idx * 100}%)`;
     if (!calm()) th.animate([{ scale: '1 1' }, { scale: `${1 + .16 * Math.abs(idx - from)} 1.14`, offset: .35 }, { scale: '.97 .96', offset: .7 }, { scale: '1 1' }], { duration: 620, easing: 'cubic-bezier(.32,.72,0,1)' });
     $$('.view').forEach(v => { const on = v.dataset.view === tab; v.classList.toggle('active', on); v.classList.toggle('from-r', on && idx > from); v.classList.toggle('from-l', on && idx < from); });
     $('#topTitle').textContent = { home: '账号', sites: '网站与 App' }[tab];

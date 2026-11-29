@@ -744,29 +744,3 @@ html[data-theme=light] .hero-edit{background:#e5e5ea}
 .prov-pills button.on[data-p=apple]{background:#e5e5ea;color:#000}
 html[data-theme=light] .prov-pills button.on[data-p=apple]{background:#1d1d1f;color:#fff}
 .cat-list.indirect .reel{opacity:.85}
-
-/* ===== 定制：右侧竖排 3 键导航（首页/全部App/设置） ===== */
-.tabbar{
-  left:auto!important; right:14px; top:50%!important; bottom:auto!important;
-  transform:translateY(-50%)!important;
-  display:flex!important; flex-direction:column; gap:6px;
-  width:60px; padding:6px; border-radius:22px;
-  grid-template-columns:none!important;
-}
-.tabbar button{
-  width:100%!important; height:48px; padding:0!important; flex:0 0 48px;
-  flex-direction:column; gap:2px; justify-content:center; border-radius:14px;
-}
-.tabbar button svg{width:23px;height:23px}
-.tab-thumb{
-  top:6px!important; bottom:auto!important; left:6px!important; right:6px!important;
-  width:auto!important; height:48px; border-radius:14px;
-}
-.menu{
-  position:fixed!important; right:84px; top:50%;
-  transform-origin:right center!important;
-  transform:translateY(-50%) scale(.5)!important;
-  z-index:38;
-}
-.menu.open{transform:translateY(-50%) scale(1)!important}
-main{padding-bottom:24px!important}
