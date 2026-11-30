@@ -186,7 +186,6 @@ struct AccountDetail: View {
               Text(a.notes).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.horizontal, 20)
             }
-              .font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 24).padding(.bottom, 30)
           }
         }
         .background(alignment: .top) { b.frame(height: 360).blur(radius: 90).opacity(0.45).ignoresSafeArea() }
