@@ -36,21 +36,21 @@ jobs:
         env:
           ATLAS_KEYSTORE: ${{ runner.temp }}/accountvault.jks
           ATLAS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ATLAS_BUILD: 34
-          ATLAS_VERSION: 3.5
+          ATLAS_BUILD: 35
+          ATLAS_VERSION: 3.6
         run: |
           ./gradlew --no-daemon assembleRelease
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.5.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.6.apk"
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.5
-          name: 账号仓库 v3.5（网页版完整对齐iOS界面：补齐设置页(三页面结构)、顶部按钮对齐iOS、搜索移入网站页、分类选中主色）））
-          files: account-vault-native-v3.5.apk
+          tag_name: v3.6
+          name: 账号仓库 v3.6（同步上游v2.6：仅移植iOS重复id去重容错修复；启动画面/Facebook登录/关系图/卡片背景/WebDAV/桌面小组件/液态玻璃等踩红线或大功能全部跳过）））
+          files: account-vault-native-v3.6.apk
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

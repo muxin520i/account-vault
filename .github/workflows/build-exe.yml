@@ -33,14 +33,14 @@ jobs:
         run: |
           $exe = Get-ChildItem electron/dist/*.exe | Where-Object { $_.Name -notlike '*unpacked*' } | Select-Object -First 1
           Write-Host "Built: $($exe.FullName) ($($exe.Length) bytes)"
-          Copy-Item $exe.FullName account-vault-web-v3.5.exe
+          Copy-Item $exe.FullName account-vault-web-v3.6.exe
 
       - name: Upload EXE to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.5
-          name: 账号仓库 v3.5（网页版完整对齐iOS界面：补齐设置页(三页面结构)、顶部按钮对齐iOS、搜索移入网站页、分类选中主色）））
-          files: account-vault-web-v3.5.exe
+          tag_name: v3.6
+          name: 账号仓库 v3.6（同步上游v2.6：仅移植iOS重复id去重容错修复；启动画面/Facebook登录/关系图/卡片背景/WebDAV/桌面小组件/液态玻璃等踩红线或大功能全部跳过）））
+          files: account-vault-web-v3.6.exe
           fail_on_unmatched_files: true
           overwrite_files: true
         env:
