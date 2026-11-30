@@ -101,7 +101,7 @@ struct IdentityForm: View {
         if type == "phone" {
           Section {
             Toggle("eSIM", isOn: $esim.animation(Motion.smooth))
-          }
+          } footer: { Text("eSIM 没有实体卡，换手机时记得转移。") }
         }
         if isLogin {
           Section {
@@ -109,7 +109,7 @@ struct IdentityForm: View {
               Text("无").tag("")
               ForEach(bindable) { i in Text(i.kindName + " · " + store.title(i)).tag(i.id) }
             }
-          }
+          } footer: { Text("很多 App 支持用它登录，记录在这里，换手机号时能看出受影响的网站。") }
         }
         Section("卡面") {
           LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 12) {
@@ -127,7 +127,7 @@ struct IdentityForm: View {
         .sensoryFeedback(.selection, trigger: color)
         Section {
           TextField(isLogin ? "实名情况、找回方式" : "运营商、是否实名、找回方式", text: $notes, axis: .vertical).lineLimit(2...6)
-        } header: { Text("备注") }
+        } header: { Text("备注") } footer: { Text("不要在这里填写密码。") }
       }
       .scrollContentBackground(.hidden)
       .background(skinGradient(color).opacity(0.18).ignoresSafeArea())
@@ -291,7 +291,7 @@ struct AccountForm: View {
         if !store.index.logins.isEmpty {
           Section {
             IdentityToggles(selected: $ids, login: true)
-          } header: { Text("第三方登录") }
+          } header: { Text("第三方登录") } footer: { Text("选上表示这个网站用它登录。") }
         }
         Section("备注") { TextField("两步验证、找回方式…", text: $notes, axis: .vertical).lineLimit(2...6) }
       }
@@ -622,7 +622,7 @@ struct PickerSheet: View {
             }
           }
         }
-      } header: { Text("\(picked.count) 个网站与 App") }
+      } header: { Text("\(picked.count) 个网站与 App") } footer: { Text("同一个网站有几个账号，可以分别记一条，用账号名区分。点图标可以换成相册里的图片。") }
       Section("用哪个邮箱或手机号注册、绑定的") {
         if !store.data.identities.contains(where: { !$0.isLogin }) { Text("还没有邮箱或手机号，先保存，之后再关联也行。").foregroundStyle(.secondary) }
         IdentityToggles(selected: $ids)
@@ -630,7 +630,7 @@ struct PickerSheet: View {
       if !store.index.logins.isEmpty {
         Section {
           IdentityToggles(selected: $ids, login: true)
-        } header: { Text("第三方登录") }
+        } header: { Text("第三方登录") } footer: { Text("选上表示用它登录这个网站。") }
       }
     }
     .confirmationDialog("更换图标", isPresented: Binding(get: { iconFor != nil }, set: { if !$0 { iconFor = nil } }), titleVisibility: .visible) {
@@ -719,7 +719,7 @@ struct ManualAppSheet: View {
           TextField("名称", text: $name).font(.system(size: 17, weight: .semibold)).focused($nameFocused)
             .submitLabel(.done).onSubmit { add() }
           TextField("域名（可选）", text: $domain).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-        }
+        } footer: { Text("名称必填，填了域名会自动找图标。") }
       }
       .animation(Motion.snappy, value: icon)
       .confirmationDialog("更换图标", isPresented: $iconMenu, titleVisibility: .visible) {

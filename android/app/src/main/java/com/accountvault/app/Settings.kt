@@ -186,9 +186,12 @@ fun OrderPage(back: () -> Unit) {
   Column {
     SheetBar("设置", "卡片顺序", null, onLeft = back, leftIcon = true)
     FormScroll {
-      OrderGroup("email", "邮箱", null)
-      OrderGroup("phone", "手机号", null)
-      OrderGroup("login", "登录", null)
+      // the hint goes under the last group that has cards
+      val last = listOf("login", "phone", "email").firstOrNull { t -> Store.data.identities.any { it.type == t } }
+      val hint = "长按拖动排序，排在第一位的卡会在卡包里最先出现。"
+      OrderGroup("email", "邮箱", if (last == "email") hint else null)
+      OrderGroup("phone", "手机号", if (last == "phone") hint else null)
+      OrderGroup("login", "登录", if (last == "login") hint else null)
     }
   }
 }
@@ -321,7 +324,7 @@ fun SyncPage(back: () -> Unit) {
           Divider()
           SettingRow(null, "立即同步", color = if (Sync.state == "syncing") pal.tertiary else pal.accent) { if (Sync.state != "syncing") Sync.runNow() }
         }
-        FormGroup {
+        FormGroup(footer = "关闭后这台设备不再同步，云端和本机的数据都会保留。") {
           SettingRow(null, "关闭同步", color = pal.red) { askOff = true }
         }
       } else {
@@ -331,7 +334,7 @@ fun SyncPage(back: () -> Unit) {
             SettingRow(null, n, trailing = { if (prov == v) Icon(Icons.Outlined.CheckCircle, null, tint = pal.accent) }) { prov = v }
           }
         }
-        FormGroup {
+        FormGroup(footer = "数据先用同步密码加密，再存进你自己的私有 Gist，别人看不到内容。每台设备填同一个令牌和同步密码即可。同步密码忘了就解不开。") {
           SecretField(token, { token = it }, if (prov == "gitee") "Gitee 私人令牌（勾选 gists）" else "GitHub 令牌（gist 权限）")
           Divider()
           SecretField(pass, { pass = it }, "同步密码")

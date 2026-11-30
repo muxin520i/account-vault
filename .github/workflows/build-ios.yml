@@ -29,8 +29,8 @@ jobs:
           cp -R icons "$APP/icons"
           cp -R native/lproj/*.lproj "$APP/"
           for f in "$APP"/*.lproj/InfoPlist.strings; do plutil -convert binary1 "$f"; done
-          BUILD=37
-          sed -e "s/__VERSION__/3.8/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
+          BUILD=38
+          sed -e "s/__VERSION__/3.9/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
           xcrun actool Assets.xcassets --compile "$APP" --platform iphoneos --minimum-deployment-target 17.0 \
             --app-icon AppIcon --output-partial-info-plist build/partial.plist --target-device iphone
           /usr/libexec/PlistBuddy -c "Merge build/partial.plist" "$APP/Info.plist"
@@ -46,8 +46,8 @@ jobs:
       - name: Upload IPA to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.8
-          name: 账号仓库 v3.8（删除四端页面底部静态说明文字，保留功能性提示）））
+          tag_name: v3.9
+          name: 账号仓库 v3.9（还原二级页面底部说明文字，3个主页面保持清爽）））
           files: AccountVault-unsigned.ipa
           fail_on_unmatched_files: true
         env:

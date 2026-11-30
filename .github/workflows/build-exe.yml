@@ -33,14 +33,14 @@ jobs:
         run: |
           $exe = Get-ChildItem electron/dist/*.exe | Where-Object { $_.Name -notlike '*unpacked*' } | Select-Object -First 1
           Write-Host "Built: $($exe.FullName) ($($exe.Length) bytes)"
-          Copy-Item $exe.FullName account-vault-web-v3.8.exe
+          Copy-Item $exe.FullName account-vault-web-v3.9.exe
 
       - name: Upload EXE to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.8
-          name: 账号仓库 v3.8（删除四端页面底部静态说明文字，保留功能性提示）））
-          files: account-vault-web-v3.8.exe
+          tag_name: v3.9
+          name: 账号仓库 v3.9（还原二级页面底部说明文字，3个主页面保持清爽）））
+          files: account-vault-web-v3.9.exe
           fail_on_unmatched_files: true
           overwrite_files: true
         env:

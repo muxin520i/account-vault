@@ -192,6 +192,7 @@ fun AccountDetail(id: String) {
       SectionLabel("备注")
       T(a.notes, 16f, modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp))
     }
+    T("添加于 " + dayOf(a.createdAt).format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)), 12f, color = pal.tertiary, modifier = Modifier.padding(top = 24.dp))
   }
   if (askDelete) Confirm("删除 ${a.name}？", "只删除这条记录，不影响你在那个网站上的账号。", "删除", { askDelete = false }) {
     Store.mutate("已删除") { s -> s.copy(accounts = s.accounts.filter { it.id != a.id }) }
