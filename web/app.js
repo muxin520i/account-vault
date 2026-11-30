@@ -26,20 +26,27 @@
     '#3a3a3c': ['曜石', '#76767c 0%, #3a3a3c 46%, #0d0d10 100%'],
   };
   const COLORS = Object.keys(SKINS).slice(0, 10);   // the palette; provider skins are added for login cards
-  // 微信 / QQ / Apple 登录卡: provider name, default key colour (with its own skin), field label and placeholder
+  // 微信 / QQ / Facebook / Apple 登录卡: provider name, default key colour (with its own skin), field label and placeholder
   const LOGIN = {
     wechat: { name: '微信', color: '#07c160', field: '微信号', ph: 'wxid 或自定义微信号' },
     qq: { name: 'QQ', color: '#12b7f5', field: 'QQ 号', ph: 'QQ 号或 QQ 邮箱' },
+    facebook: { name: 'Facebook', color: '#1877f2', field: 'Facebook 账号', ph: '用户名、ID、邮箱或手机号' },
     apple: { name: 'Apple 账户', short: 'Apple', color: '#1d1d1f', field: 'Apple ID', ph: 'name@icloud.com 或手机号' },
   };
   SKINS['#07c160'] = ['微信绿', '#7ee8a2 0%, #07c160 46%, #05785a 100%'];
   SKINS['#12b7f5'] = ['QQ 蓝', '#8fe3ff 0%, #12b7f5 46%, #0a6fb8 100%'];
+  SKINS['#1877f2'] = ['脸书蓝', '#8ab4ff 0%, #1877f2 46%, #0b4fb0 100%'];
   SKINS['#1d1d1f'] = ['石墨', '#c9ccd3 0%, #6e7079 34%, #2c2c30 68%, #111113 100%'];
   const KINDS = ['email', 'phone', 'login'];
-  const provOf = i => i.provider === 'apple' || i.provider === 'qq' ? i.provider : 'wechat';
+  const LOGIN_PROVS = ['wechat', 'qq', 'facebook'];
+  const provOf = i => i.provider === 'apple' || i.provider === 'qq' || i.provider === 'facebook' ? i.provider : 'wechat';
+  const lgGroup = () => state.identities.some(i => i.type === 'login' && i.provider === 'facebook') ? '社交账号' : '微信 / QQ';
   const typeName = i => i.type === 'login' ? LOGIN[provOf(i)].name : i.type === 'phone' ? '手机号' : '邮箱';
   const skin = c => `linear-gradient(145deg, ${SKINS[c] ? SKINS[c][1] : `color-mix(in srgb, ${c} 70%, #fff) 0%, ${c} 50%, color-mix(in srgb, ${c} 70%, #000) 100%`})`;
-  const CATS = ['社交', '购物', '支付金融', '开发', 'AI', '娱乐', '游戏', '出行', '工具', '加密', '其他'];
+  // categories are the user's own: the ordered list lives in the synced data (state.categories, absent = these)
+  const DEFAULT_CATS = ['社交', '购物', '支付金融', '开发', 'AI', '娱乐', '游戏', '出行', '生活', '工具', '加密', '其他'];
+  const CATS = DEFAULT_CATS;   // base list; catList() resolves the live list with user edits
+  const OTHER = '其他', CAT_MAX = 8, CAT_RESERVED = ['全部', '常用', '我添加的'];
   // name, domain, category, brand colour
   const PRESETS = [
     ['微信', 'weixin.qq.com', '社交', '#07c160'], ['QQ', 'qq.com', '社交', '#12b7f5'], ['微博', 'weibo.com', '社交', '#e6162d'], ['小红书', 'xiaohongshu.com', '社交', '#ff2442'],
@@ -107,13 +114,34 @@
   const zh = (a, b) => a.localeCompare(b, 'zh-CN');
   const DAY = 864e5;
 
+  // ---------- categories ----------
+  // in order: the saved list (or the defaults), then any category an account still uses that isn't in it
+  // (renamed on another device, an older client), so nothing disappears; 其他 always last
+  function catList(d = state) {
+    const out = [], base = d && Array.isArray(d.categories) && d.categories.length ? d.categories : DEFAULT_CATS;
+    for (const c of base) if (typeof c === 'string' && c.trim() && c !== OTHER && !out.includes(c)) out.push(c);
+    const extra = new Set();
+    for (const a of (d && d.accounts) || []) if (typeof a.category === 'string' && a.category && a.category !== OTHER && !out.includes(a.category)) extra.add(a.category);
+    return [...out, ...[...extra].sort((a, b) => a < b ? -1 : a > b ? 1 : 0), OTHER];
+  }
+  const catOr = c => catList().includes(c) ? c : OTHER;
+  const catRenames = {};
+  const catFollow = c => { for (let n = 0; n < 20 && catRenames[c]; n++) c = catRenames[c]; return catOr(c); };
+  function catProblem(name, except = null) {
+    if (!name) return '分类名不能为空';
+    if ([...name].length > CAT_MAX) return `分类名最多 ${CAT_MAX} 个字`;
+    if (CAT_RESERVED.includes(name)) return '这个名字不能用';
+    if (catList().some(c => c !== except && c.toLowerCase() === name.toLowerCase())) return '已经有这个分类了';
+    return null;
+  }
+
   // ---------- state ----------
   let state = (() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } })();
   const ui = { tab: 'home', cat: '全部', privacy: localStorage.getItem('atlas.privacy') === '1', active: 0, kind: KINDS.includes(localStorage.getItem('atlas.kind')) ? localStorage.getItem('atlas.kind') : 'email' };
   // every item carries updatedAt; removed ids become tombstones, so two devices can merge
   const strip = o => { const { updatedAt, ...r } = o; return JSON.stringify(r); };
-  let seen = new Map();
-  const remember = () => { seen = new Map(); if (state) for (const k of ['identities', 'accounts']) for (const x of state[k]) seen.set(x.id, strip(x)); };
+  let seen = new Map(), seenCats = 'null';
+  const remember = () => { seen = new Map(); if (state) for (const k of ['identities', 'accounts']) for (const x of state[k]) seen.set(x.id, strip(x)); seenCats = JSON.stringify(state?.categories ?? null); };
   const save = () => {
     const now = Date.now(); state.deleted = state.deleted || {};
     const live = new Set();
@@ -123,6 +151,8 @@
       delete state.deleted[x.id];
     }
     for (const id of seen.keys()) if (!live.has(id)) state.deleted[id] = now;
+    // the category list is one value with one stamp (sync takes the side that changed it last)
+    if (JSON.stringify(state.categories ?? null) !== seenCats) state.categoriesAt = now;
     remember();
     localStorage.setItem(KEY, JSON.stringify(state));
     Sync.schedule();
@@ -250,6 +280,7 @@
     wechat: '<svg viewBox="0 0 24 24"><path d="M9.5 4C5.4 4 2.5 6.6 2.5 9.8c0 1.8 1 3.4 2.5 4.5l-.6 2.2 2.6-1.4c.8.2 1.6.3 2.5.3h.4"/><path d="M15.3 9.3c-3.4 0-6.1 2.3-6.1 5.1s2.7 5.1 6.1 5.1c.7 0 1.4-.1 2-.3l2.2 1.2-.5-1.9c1.5-.9 2.4-2.4 2.4-4.1 0-2.8-2.7-5.1-6.1-5.1Z"/><circle class="f" cx="7" cy="8.6" r=".9"/><circle class="f" cx="11.4" cy="8.6" r=".9"/><circle class="f" cx="13.4" cy="13.8" r=".8"/><circle class="f" cx="17.2" cy="13.8" r=".8"/></svg>',
     qq: '<svg viewBox="0 0 24 24"><path d="M12 2.8c-3.3 0-5.6 2.6-5.6 6 0 .8.1 1.5.3 2.1-1.1 1.4-2.2 3.3-2.2 5 0 .9.4 1.3 1 .9.5-.3 1-.9 1.3-1.5.3 1.2 1 2.3 1.8 3.1-1 .4-1.9 1-1.9 1.6 0 .8 1.6 1.2 3.4 1.2 1.1 0 2-.2 2.6-.5h.6c.6.3 1.5.5 2.6.5 1.8 0 3.4-.4 3.4-1.2 0-.6-.9-1.2-1.9-1.6.8-.8 1.5-1.9 1.8-3.1.3.6.8 1.2 1.3 1.5.6.4 1 0 1-.9 0-1.7-1.1-3.6-2.2-5 .2-.6.3-1.3.3-2.1 0-3.4-2.3-6-5.6-6Z"/><circle class="f" cx="10" cy="8.2" r=".9"/><circle class="f" cx="14" cy="8.2" r=".9"/><path d="M8.6 11.6c2.2 1 4.6 1 6.8 0"/></svg>',
     apple: '<svg viewBox="0 0 24 24"><path class="f" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-4ZM14 5.3c.7-.8 1.1-1.9 1-3-.9 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24"><path class="f" d="M13.6 21.5v-8.1h2.7l.4-3.2h-3.1V8.2c0-.9.3-1.6 1.6-1.6h1.7V3.8c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.3H7.5v3.2h2.8v8.1h3.3Z"/></svg>',
   };
   const idGlyph = i => i.type === 'login' ? ICON[provOf(i)] : ICON[i.type] || ICON.login;
   const idIcon = (i, size = '') => `<span class="icon ${size}${isESim(i) ? ' esim-ic' : ''}" style="--c:${i.color}">${isESim(i) ? 'eSIM' : idGlyph(i)}</span>`;
@@ -335,7 +366,7 @@
 
   function renderWallet() {
     const w = $('#wallet');
-    const d = deck(), word = { email: '邮箱', phone: '手机号', login: '微信、QQ 或 Apple 账号' }[ui.kind];
+    const d = deck(), word = { email: '邮箱', phone: '手机号', login: lgGroup() === '微信 / QQ' ? '微信、QQ 或 Apple 账号' : '微信、QQ、Facebook 或 Apple 账号' }[ui.kind];
     renderSeg();
     w.innerHTML = d.map(i => walletCard(i)).join('') +
       (state.identities.length ? `<button class="wcard ghost ${ui.kind === 'phone' ? 'sim' : ''}" data-new="identity" data-type="${ui.kind}"><div>${ICON.plus}添加${word}</div></button>`
@@ -503,13 +534,13 @@
     const v = $('#siteList');
     if (!state.accounts.length) { v.innerHTML = `<div class="empty"><h3>还没有网站</h3><p>记下一个网站或 App，选上它用的是哪个邮箱、哪个手机号。</p><button class="btn-filled" data-new="account">添加网站或 App</button></div>`; $('#filters').innerHTML = ''; return; }
     const counts = {};
-    state.accounts.forEach(a => counts[a.category] = (counts[a.category] || 0) + 1);
-    const cats = CATS.filter(c => counts[c]);
+    state.accounts.forEach(a => { const c = catOr(a.category); counts[c] = (counts[c] || 0) + 1; });
+    const cats = catList().filter(c => counts[c]);
     if (ui.cat !== '全部' && !counts[ui.cat]) ui.cat = '全部';
     $('#filters').innerHTML = ['全部', ...cats].map(c => `<button class="${c === ui.cat ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
     const shown = ui.cat === '全部' ? cats : [ui.cat];
     v.innerHTML = shown.map(c => {
-      const list = state.accounts.filter(a => a.category === c).sort((a, b) => zh(a.name, b.name));
+      const list = state.accounts.filter(a => catOr(a.category) === c).sort((a, b) => zh(a.name, b.name));
       return `<div class="cat-title">${c}<small>${list.length}</small></div><div class="cat-list">${list.map(a => reel(a)).join('')}</div>`;
     }).join('');
     $$('#siteList .reel').forEach((el, k) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: Math.min(k, 10) * 25, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'backwards' }));
@@ -724,7 +755,7 @@
     let touched = !!existing && !(i.type === 'login' && i.color === LOGIN[provider].color);
     const PH = { email: ['地址', 'name@example.com', 'email'], phone: ['号码', '+86 138 0000 0000', 'tel'] };
     const ph = () => type === 'login' ? [LOGIN[provider].field, LOGIN[provider].ph, provider === 'apple' ? 'email' : 'text'] : PH[type];
-    const palette = () => { const p = type === 'login' ? [LOGIN.wechat.color, LOGIN.qq.color, LOGIN.apple.color, ...COLORS] : [...COLORS]; if (!p.includes(color)) p.unshift(color); return p; };
+    const palette = () => { const p = type === 'login' ? [LOGIN.wechat.color, LOGIN.qq.color, LOGIN.facebook.color, LOGIN.apple.color, ...COLORS] : [...COLORS]; if (!p.includes(color)) p.unshift(color); return p; };
     const colorsHtml = () => palette().map(c => `<button class="color ${c === color ? 'active' : ''}" style="--c:${c};--g:${skin(c)}" data-c="${c}" aria-label="${SKINS[c] ? SKINS[c][0] : c}"><span>${SKINS[c] ? SKINS[c][0] : ''}</span></button>`).join('');
     const viaHtml = () => { const opts = state.identities.filter(x => (x.type === 'email' || x.type === 'phone') && x.id !== existing?.id);
       return `<button class="check-cell ${via ? '' : 'on'}" data-via=""><i style="background:var(--tertiary)"></i><span class="cell-main"><span class="cell-title">不绑定</span></span>${ICON.tick}</button>` +
@@ -734,7 +765,7 @@
       <div class="sheet-body form">
         <div class="preview" id="preview"></div>
         <div class="seg-inline three" id="typeSeg" style="--k:${KINDS.indexOf(type)}"><span class="thumb"></span><button data-v="email">邮箱</button><button data-v="phone">手机号</button><button data-v="login">登录</button></div>
-        <div id="provBox" ${type === 'login' ? '' : 'hidden'}><div class="prov-pills" id="provPills"><button data-p="wechat" class="${provider === 'wechat' ? 'on' : ''}">${ICON.wechat}微信</button><button data-p="qq" class="${provider === 'qq' ? 'on' : ''}">${ICON.qq}QQ</button><button data-p="apple" class="${provider === 'apple' ? 'on' : ''}">${ICON.apple}Apple</button></div></div>
+        <div id="provBox" ${type === 'login' ? '' : 'hidden'}><div class="prov-pills" id="provPills"><button data-p="wechat" class="${provider === 'wechat' ? 'on' : ''}">${ICON.wechat}微信</button><button data-p="qq" class="${provider === 'qq' ? 'on' : ''}">${ICON.qq}QQ</button><button data-p="facebook" class="${provider === 'facebook' ? 'on' : ''}">${ICON.facebook}Facebook</button><button data-p="apple" class="${provider === 'apple' ? 'on' : ''}">${ICON.apple}Apple</button></div></div>
         <div class="group" style="margin-top:16px">
           <div class="field" id="valueField"><label id="valueLabel">${l0}</label><input id="fValue" value="${esc(i.value)}" inputmode="${m0}" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${p0}"></div>
           <div class="field"><label>标签</label><input id="fLabel" value="${esc(i.label)}" placeholder="主力、小号、工作…"></div>
@@ -779,10 +810,10 @@
       $('#saveIdentity').onclick = () => {
         const value = $('#fValue').value.trim();
         const isMail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), digits = v => v.replace(/\D/g, '').length >= 5;
-        const ok = type === 'email' ? isMail(value) : type === 'phone' ? digits(value) : provider === 'wechat' ? value.length >= 1 : provider === 'qq' ? /^\d{5,12}$/.test(value.replace(/\s/g, '')) || isMail(value) : isMail(value) || digits(value);
+        const ok = type === 'email' ? isMail(value) : type === 'phone' ? digits(value) : provider === 'wechat' ? value.length >= 1 : provider === 'qq' ? /^\d{5,12}$/.test(value.replace(/\s/g, '')) || isMail(value) : provider === 'facebook' ? !!value && (!value.includes('@') || isMail(value)) : isMail(value) || digits(value);
         if (!ok) {
           const f = $('#valueField'); f.classList.remove('invalid'); void f.offsetWidth; f.classList.add('invalid'); $('#fValue').focus();
-          toast(type === 'email' ? '邮箱地址格式不对' : type === 'phone' ? '手机号至少要 5 位数字' : provider === 'wechat' ? '填一下微信号' : provider === 'qq' ? 'QQ 号是 5 到 12 位数字，或填 QQ 邮箱' : 'Apple ID 是邮箱或手机号'); return;
+          toast(type === 'email' ? '邮箱地址格式不对' : type === 'phone' ? '手机号至少要 5 位数字' : provider === 'wechat' ? '填一下微信号' : provider === 'qq' ? 'QQ 号是 5 到 12 位数字，或填 QQ 邮箱' : provider === 'facebook' ? '填一下 Facebook 用户名、ID、邮箱或手机号' : 'Apple ID 是邮箱或手机号'); return;
         }
         if (state.identities.some(x => x.id !== existing?.id && x.type === type && (type !== 'login' || provOf(x) === provider) && x.value.toLowerCase() === value.toLowerCase())) { toast('这个身份已经添加过了'); return; }
         const data = { type, value, label: $('#fLabel').value.trim(), color, notes: $('#fNotes').value.trim() };
@@ -865,7 +896,7 @@
     if (!state.identities.length) { identityForm(); toast('先添加一个邮箱或手机号'); return; }
     const a = existing || { name: presetName, domain: '', category: '其他', identityIds: presetId ? [presetId] : [], notes: '' };
     const sel = new Set(a.identityIds);
-    let cat = a.category, icon = customIcon(a) || '', iconSeq = 0;
+    let cat = catFollow(a.category), icon = customIcon(a) || '', iconSeq = 0;
     openSheet(`${bar('取消', existing ? '编辑' : '新网站或 App', existing ? '保存' : '添加', 'id="saveAccount"')}
       <div class="sheet-body form">
         <div class="form-hero" id="aHero"></div>
@@ -878,16 +909,26 @@
         </div>
         <p class="hint dup" id="dupHint" hidden></p>
         ${idPicksHtml(sel, '用哪个邮箱或手机号注册、绑定的')}
-        <p class="hint">可以多选，比如用邮箱注册、再绑定手机号；用微信、QQ 或 Apple 登录的，选下面的登录账号。</p>
+        <p class="hint">可以多选，比如用邮箱注册、再绑定手机号；用微信、QQ、Facebook 或 Apple 登录的，选下面的登录账号。</p>
         <div class="sec-title">分类</div>
-        <div class="group"><div class="cats" id="catPicks">${CATS.map(c => `<button class="${c === cat ? 'active' : ''}" data-c="${c}">${c}</button>`).join('')}</div></div>
+        <div class="group"><div class="cats" id="catPicks">${catList().map(c => `<button class="${c === cat ? 'active' : ''}" data-c="${c}">${c}</button>`).join('')}<button class="cat-edit" data-cat-manage>${ICON.edit} 编辑分类</button></div></div>
         <div class="sec-title">备注</div>
         <div class="group"><div class="field stack"><textarea id="aNotes" placeholder="是否开了两步验证、用户名、会员到期日">${esc(a.notes || '')}</textarea></div></div>
         <p class="hint">不要在这里填写密码。</p>
       </div>`, { kind: 'form' });
     setTimeout(() => {
-      const setCat = c => { cat = c; $$('#catPicks button').forEach(x => x.classList.toggle('active', x.dataset.c === c)); };
-      $$('#catPicks button').forEach(b => b.onclick = () => setCat(b.dataset.c));
+      const wireCats = () => {
+        $$('#catPicks button[data-c]').forEach(b => b.onclick = () => setCat(b.dataset.c));
+        const editBtn = $('#catPicks [data-cat-manage]');
+        if (editBtn) editBtn.onclick = () => catSheet(() => {
+          // rebuild just the category chips in-place after managing; keep the rest of the form
+          const cur = catFollow(cat);
+          $('#catPicks').innerHTML = catList().map(c => `<button class="${c === cur ? 'active' : ''}" data-c="${c}">${c}</button>`).join('') + `<button class="cat-edit" data-cat-manage>${ICON.edit} 编辑分类</button>`;
+          setCat(cur); wireCats();
+        });
+      };
+      const setCat = c => { cat = c; $$('#catPicks button[data-c]').forEach(x => x.classList.toggle('active', x.dataset.c === c)); };
+      wireCats();
       wirePicks(sel);
       const hero = () => {
         const name = $('#aName').value.trim(), dom = cleanDomain($('#aDomain').value);
@@ -1123,7 +1164,7 @@
       <div class="sheet-body form">
         <div class="form-hero" style="--pc:${brand(fakes[0])}"><span class="pk-stack">${fakes.slice(0, 5).map(f => favIcon(f, 'lg')).join('')}</span><b>${picks.length === 1 ? esc(picks[0][0]) : `${esc(picks[0][0])} 等 ${picks.length} 个`}</b></div>
         ${idPicksHtml(sel, '用哪个邮箱或手机号注册、绑定的')}
-        <p class="hint">可以多选，比如用邮箱注册、再绑定了手机号；用微信、QQ 或 Apple 登录的，选下面的登录账号。</p>
+        <p class="hint">可以多选，比如用邮箱注册、再绑定了手机号；用微信、QQ、Facebook 或 Apple 登录的，选下面的登录账号。</p>
         <div class="sec-title">账号名</div>
         <div class="group">${picks.map((p, k) => { const n = state.accounts.filter(x => x.name.toLowerCase() === p[0].toLowerCase()).length; return `<div class="field hd-field">${favIcon(fakes[k])}<input data-hd="${k}" value="${esc(hds[k] || '')}" placeholder="${n ? `第 ${n + 1} 个${esc(p[0])}账号，填用户名区分` : `${esc(p[0])}的用户名或昵称（选填）`}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>`; }).join('')}</div>
         <p class="hint">同一个网站有好几个账号时，靠它区分。</p>
@@ -1185,6 +1226,7 @@
       const before = new Map(rs.map(x => [x, x.getBoundingClientRect().top]));
       to > from ? rs[to].after(r) : rs[to].before(r);
       if (!calm()) rows().forEach(x => { const d = before.get(x) - x.getBoundingClientRect().top; if (d) x.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.32,.72,0,1)' }); });
+      list.dispatchEvent(new CustomEvent('ordchange'));
     };
     list.addEventListener('keydown', e => {
       const h = e.target.closest('.ord-h'); if (!h || !/ArrowUp|ArrowDown/.test(e.key)) return;
@@ -1224,7 +1266,7 @@
         const commit = () => {
           list.classList.add('ord-commit');
           rs.forEach(x => x.style.transform = '');
-          if (to !== from) to > from ? rs[to].after(r) : rs[to].before(r);
+          if (to !== from) { to > from ? rs[to].after(r) : rs[to].before(r); list.dispatchEvent(new CustomEvent('ordchange')); }
           void list.offsetHeight;
           list.classList.remove('ord-commit', 'sorting');
           busy = false;
@@ -1238,6 +1280,83 @@
       };
       h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
     });
+  }
+
+  // ---------- categories: add, rename, delete, drag to reorder ----------
+  // every change is saved right away (with 撤销). back: where 完成 goes (the account form for 编辑分类…)
+  function catSheet(back = null) {
+    const counts = {}; state.accounts.forEach(a => { const c = catOr(a.category); counts[c] = (counts[c] || 0) + 1; });
+    const list = catList();
+    const row = c => `<div class="ord cat-row" data-cn="${esc(c)}">
+        <span class="ord-t"><b>${esc(c)}</b><small>${counts[c] || 0} 个 App</small></span>
+        <button class="cat-act" data-cat-ren="${esc(c)}" aria-label="重命名">${ICON.edit}</button>
+        <button class="cat-act del" data-cat-del="${esc(c)}" aria-label="删除">${ICON.trash}</button>
+        <button class="ord-h" aria-label="拖动排序，可用上下方向键"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
+      </div>`;
+    openSheet(`${bar('', '分类管理', '完成', 'id="catDone"')}
+      <div class="sheet-body form">
+        <div class="group ord-list" id="catList">${list.slice(0, -1).map(row).join('')}</div>
+        <div class="group"><div class="ord cat-row cat-fixed"><span class="ord-t"><b>${OTHER}</b><small>${counts[OTHER] || 0} 个 App</small></span></div></div>
+        <p class="hint">按住右侧把手上下拖动。排在前面的分类，在「全部账号」里也排在前面。「其他」不能改名或删除，总在最后。</p>
+        <div class="sec-title">添加分类</div>
+        <div class="group"><div class="field cat-new" id="catNewF"><input id="catNew" placeholder="分类名，最多 ${CAT_MAX} 个字" autocomplete="off" enterkeyhint="done"><button id="catAdd">添加</button></div></div>
+        <p class="hint err" id="catErr" hidden></p>
+      </div>`, { kind: 'cats', back });
+    const again = () => catSheet(back);
+    const fail = (f, msg) => { if (f) { f.classList.remove('invalid'); void f.offsetWidth; f.classList.add('invalid'); } const e = $('#catErr'); if (e) { e.textContent = msg; e.hidden = false; } };
+    setTimeout(() => {
+      const box = $('#catList');
+      if (!box) return;
+      dragList(box);
+      box.addEventListener('ordchange', () => {
+        snap(); state.categories = [...$$('.cat-row', box).map(r => r.dataset.cn), OTHER]; save(); render();
+      });
+      $('#catDone').onclick = () => back ? back() : closeSheet();
+      const add = () => {
+        const name = $('#catNew').value.trim(), bad = catProblem(name);
+        if (bad) return fail($('#catNewF'), bad);
+        const l = catList(); snap(); state.categories = [...l.slice(0, -1), name, OTHER]; save(); render(); again();
+        undoToast(`已添加分类「${name}」`);
+      };
+      $('#catAdd').onclick = add;
+      $('#catNew').onkeydown = e => { if (e.key === 'Enter') add(); };
+      $$('[data-cat-ren]', box).forEach(b => b.onclick = () => {
+        const c = b.dataset.catRen, t = b.closest('.cat-row').querySelector('.ord-t');
+        t.innerHTML = `<input class="cat-ren" value="${esc(c)}" autocomplete="off" enterkeyhint="done" aria-label="新的分类名">`;
+        const inp = t.querySelector('input'); inp.focus(); inp.select();
+        let done = false;
+        const commit = () => {
+          if (done) return; const name = inp.value.trim();
+          if (name === c) { done = true; return again(); }
+          const bad = catProblem(name, c); if (bad) { fail(null, bad); inp.focus(); return; }
+          done = true; renameCat(c, name); again();
+        };
+        inp.onkeydown = e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { done = true; again(); } };
+        inp.onblur = () => setTimeout(() => { if (!done && $('#catList')) { done = true; again(); } }, 150);
+      });
+      $$('[data-cat-del]', box).forEach(b => b.onclick = () => {
+        const c = b.dataset.catDel, n = counts[c] || 0;
+        openSheet(`<div class="sheet-body"><div class="alert"><h3>删除分类「${esc(c)}」？</h3><p>${n ? `其中的 ${n} 个 App 会移到「其他」。` : '这个分类里还没有 App。'}</p></div>
+          <div class="alert-actions"><button class="destructive" id="cOk" style="font-weight:600">删除</button><button id="cNo">取消</button></div></div>`, { kind: 'confirm' });
+        setTimeout(() => { $('#cOk').onclick = () => { deleteCat(c); again(); }; $('#cNo').onclick = again; }, 0);
+      });
+    }, 0);
+  }
+  function renameCat(from, to) {
+    snap();
+    state.categories = catList().map(c => c === from ? to : c);
+    state.accounts.forEach(a => { if (catOr(a.category) === from) a.category = to; });
+    catRenames[from] = to; delete catRenames[to];
+    const saved = readList('atlas.custom'); if (saved.some(t => t[2] === from)) localStorage.setItem('atlas.custom', JSON.stringify(saved.map(t => t[2] === from ? [t[0], t[1], to, ...t.slice(3)] : t)));
+    if (ui.cat === from) ui.cat = to;
+    save(); render(); undoToast(`已改名为「${to}」`);
+  }
+  function deleteCat(c) {
+    if (c === OTHER) return;
+    snap();
+    state.categories = catList().filter(x => x !== c);
+    state.accounts.forEach(a => { if (catOr(a.category) === c) a.category = OTHER; });
+    save(); render(); undoToast(`已删除分类「${c}」`);
   }
 
   // ---------- spotlight ----------
@@ -1267,8 +1386,9 @@
 
   // ---------- import / export ----------
   function exportData() {
-    if (native) { native.postMessage({ file: `账号备份-${new Date().toISOString().slice(0, 10)}.json`, text: JSON.stringify({ app: 'atlas', version: 1, exportedAt: new Date().toISOString(), identities: state.identities, accounts: state.accounts }, null, 2) }); return; }
-    const blob = new Blob([JSON.stringify({ app: 'atlas', version: 1, exportedAt: new Date().toISOString(), identities: state.identities, accounts: state.accounts }, null, 2)], { type: 'application/json' });
+    const backup = JSON.stringify({ app: 'atlas', version: 1, exportedAt: new Date().toISOString(), identities: state.identities, accounts: state.accounts, ...(Array.isArray(state.categories) ? { categories: state.categories } : {}) }, null, 2);
+    if (native) { native.postMessage({ file: `账号备份-${new Date().toISOString().slice(0, 10)}.json`, text: backup }); return; }
+    const blob = new Blob([backup], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `账号备份-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500); toast('备份已导出');
   }
@@ -1278,7 +1398,9 @@
       try {
         const d = JSON.parse(r.result);
         if (!Array.isArray(d.identities) || !Array.isArray(d.accounts)) throw 0;
-        snap(); state = { identities: d.identities, accounts: d.accounts }; save(); render();
+        snap(); state = { identities: d.identities, accounts: d.accounts, deleted: state.deleted || {} };
+        if (Array.isArray(d.categories)) state.categories = d.categories.filter(c => typeof c === 'string');
+        save(); render();
         undoToast(`已导入 ${d.identities.length} 个身份和 ${d.accounts.length} 个网站`);
       } catch { toast('这不是 Atlas 的备份文件'); }
     };
@@ -1306,6 +1428,7 @@
       if (d.act === 'appearance') themeSheet();
       if (d.act === 'sync') syncSheet();
       if (d.act === 'order') orderSheet();
+      if (d.act === 'cats') catSheet();
       if (d.act === 'export') exportData();
       if (d.act === 'import') $('#fileInput').click();
       if (d.act === 'demo') { snap(); state = demo(); save(); setKind('email'); render(); undoToast('已载入示例'); }
@@ -1451,11 +1574,16 @@
       // drop links to identities that no longer exist
       const ids = new Set(out.identities.map(i => i.id));
       out.accounts.forEach(x => { x.identityIds = x.identityIds.filter(i => ids.has(i)); });
+      // the category list is one value with one stamp: take the side that changed it last
+      const ca = a.categoriesAt || 0, cb = b.categoriesAt || 0;
+      const w = ca > cb ? a : cb > ca ? b : (a.categories || []).join('\n') >= (b.categories || []).join('\n') ? a : b;
+      if (Array.isArray(w.categories)) out.categories = w.categories;
+      if (w.categoriesAt) out.categoriesAt = w.categoriesAt;
       // forget tombstones older than 90 days
       const old = Date.now() - 90 * DAY; for (const [id, t] of Object.entries(del)) if (t < old) delete del[id];
       return out;
     }
-    const same = (a, b) => JSON.stringify([a.identities, a.accounts]) === JSON.stringify([b.identities, b.accounts]);
+    const same = (a, b) => JSON.stringify([a.identities, a.accounts, a.categories || null, a.categoriesAt || 0]) === JSON.stringify([b.identities, b.accounts, b.categories || null, b.categoriesAt || 0]);
 
     async function run() {
       if (!conf || !key) return;
@@ -1466,9 +1594,9 @@
         const remote = text ? await open(text) : { identities: [], accounts: [], deleted: {} };
         const merged = merge(state, remote);
         if (!same(merged, state) || JSON.stringify(merged.deleted) !== JSON.stringify(state.deleted || {})) {
-          const before = JSON.stringify([state.identities, state.accounts]);
+          const before = JSON.stringify([state.identities, state.accounts, state.categories || null]);
           state = merged; remember(); localStorage.setItem(KEY, JSON.stringify(state));
-          if (before !== JSON.stringify([state.identities, state.accounts])) { ui.active = Math.min(ui.active, deck().length); render(); refreshSheet(); }
+          if (before !== JSON.stringify([state.identities, state.accounts, state.categories || null])) { ui.active = Math.min(ui.active, deck().length); render(); refreshSheet(); }
         }
         if (!text || !same(merged, remote) || JSON.stringify(merged.deleted) !== JSON.stringify(remote.deleted || {}))
           await gh('/gists/' + conf.gistId, { method: 'PATCH', body: JSON.stringify({ description: DESC, files: { [FILE]: { content: await seal(merged) } } }) });
