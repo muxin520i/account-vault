@@ -516,16 +516,26 @@
   }
 
   let dataVer = 0;   // bumps on every full render; the map rebuilds only when this (or its width) changed
+  const themeName = () => ({ light: '浅色', dark: '深色', system: '跟随系统' })[localStorage.getItem('atlas.theme') || 'light'] || '浅色';
+  function renderSettings() {
+    const pv = $('#setPrivacy'); if (pv) pv.checked = ui.privacy;
+    const tv = $('#setThemeVal'); if (tv) tv.textContent = themeName();
+    const sv = $('#setSyncVal'); if (sv) sv.textContent = syncLine();
+  }
   function render() {
     dataVer++;
-    renderSummary(); renderWallet(); renderGrid(); renderTimeline(); renderSites();
+    renderSummary(); renderWallet(); renderGrid(); renderTimeline(); renderSites(); renderSettings();
     $('#menu [data-act="privacy"] span').textContent = ui.privacy ? '显示完整号码' : '隐藏号码';
   }
 
   // ---------- appearance ----------
   function setTheme(t, from) {
     const root = document.documentElement;
-    const apply = () => { if (t === 'light') root.dataset.theme = 'light'; else delete root.dataset.theme; localStorage.setItem('atlas.theme', t); paintTheme(); };
+    const apply = () => {
+      const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      if (dark) delete root.dataset.theme; else root.dataset.theme = 'light';
+      localStorage.setItem('atlas.theme', t); paintTheme(); renderSettings();
+    };
     // new theme spreads out as a circle from the button that was tapped
     if (from && document.startViewTransition && !calm()) {
       const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -563,7 +573,7 @@
   }
 
   // ---------- tabs ----------
-  const TABS = ['home', 'sites'];
+  const TABS = ['home', 'sites', 'settings'];
   function setTab(tab) {
     if (tab === ui.tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const from = TABS.indexOf(ui.tab); ui.tab = tab;
@@ -572,8 +582,10 @@
     th.style.transform = `translateX(${idx * 100}%)`;
     if (!calm()) th.animate([{ scale: '1 1' }, { scale: `${1 + .16 * Math.abs(idx - from)} 1.14`, offset: .35 }, { scale: '.97 .96', offset: .7 }, { scale: '1 1' }], { duration: 620, easing: 'cubic-bezier(.32,.72,0,1)' });
     $$('.view').forEach(v => { const on = v.dataset.view === tab; v.classList.toggle('active', on); v.classList.toggle('from-r', on && idx > from); v.classList.toggle('from-l', on && idx < from); });
-    $('#topTitle').textContent = { home: '账号', sites: '网站与 App' }[tab];
+    $('#topTitle').textContent = { home: '账号', sites: '网站与 App', settings: '设置' }[tab];
     scrollTo(0, 0);
+    // 顶部工具栏在设置页隐藏（iOS 设置页没有主题/同步/+ 工具栏）
+    $('#top').classList.toggle('hide-actions', tab === 'settings');
     // first paint of the tab change goes out before the map is (re)built, so the two never share a frame
     if (tab === 'home') { if (geo) geo.ok = false; if (!rafCF) rafCF = requestAnimationFrame(coverflow); if (gridStale) { gridStale = false; renderGrid(); } }
   }
@@ -1285,12 +1297,13 @@
     if (d.kind) return switchKind(d.kind);
     if (t.id === 'gridAdd') return pickApps(cur()?.id);
     if (t.id === 'syncNowBtn') return (Sync.on ? (toast('正在同步…'), Sync.now()) : (syncSheet(), toast('请先在同步设置里开启加密同步')));
-    if (t.id === 'openSearch') return setTimeout(openSpot, calm() ? 0 : 110);
+    if (t.id === 'siteSearch') return setTimeout(openSpot, calm() ? 0 : 110);
     if (t.id === 'spotCancel') return closeSpot();
     if (d.act) {
       menu.classList.remove('open');
       if (d.act === 'privacy') { ui.privacy = !ui.privacy; localStorage.setItem('atlas.privacy', ui.privacy ? '1' : '0'); render(); refreshSheet(); toast(ui.privacy ? '号码已隐藏' : '号码已显示'); }
       if (d.act === 'theme') setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', t);
+      if (d.act === 'appearance') themeSheet();
       if (d.act === 'sync') syncSheet();
       if (d.act === 'order') orderSheet();
       if (d.act === 'export') exportData();
@@ -1332,6 +1345,10 @@
 
   $('#scrim').onclick = closeSheet;
   $('#fileInput').onchange = e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; };
+  // 设置页：隐藏号码开关（iOS Toggle）
+  const setPv = $('#setPrivacy'); if (setPv) setPv.addEventListener('change', () => { ui.privacy = setPv.checked; localStorage.setItem('atlas.privacy', ui.privacy ? '1' : '0'); render(); refreshSheet(); toast(ui.privacy ? '号码已隐藏' : '号码已显示'); });
+  // 设置页：网站页搜索框回车/点击
+  const sSearch = $('#siteSearch'); if (sSearch) { sSearch.onclick = () => setTimeout(openSpot, calm() ? 0 : 110); sSearch.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTimeout(openSpot, 0); } }); }
   $('#spotInput').addEventListener('input', e => renderSpot(e.target.value));
   $('#spotInput').addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' && spotItems.length) { spotSel = Math.min(spotItems.length - 1, spotSel + 1); markSpot(); e.preventDefault(); }
@@ -1510,6 +1527,20 @@
   })();
 
   const ago = t => { if (!t) return ''; const s = (Date.now() - t) / 1e3; return s < 60 ? '刚刚' : s < 3600 ? Math.floor(s / 60) + ' 分钟前' : s < 86400 ? Math.floor(s / 3600) + ' 小时前' : new Date(t).toLocaleDateString('zh-CN'); };
+  // 外观选择表：对齐 iOS 的「深色 / 浅色 / 跟随系统」Picker
+  function themeSheet() {
+    const cur = localStorage.getItem('atlas.theme') || 'light';
+    const opts = [['dark', '深色'], ['light', '浅色'], ['system', '跟随系统']];
+    openSheet(`${bar('取消', '外观', '')}<div class="sheet-body">
+      <div class="group">${opts.map(([v, n]) => `<button class="set-cell ${v === cur ? 'on' : ''}" data-theme-opt="${v}"><span class="set-label">${n}</span><span class="opt-tick">${ICON.tick}</span></button>`).join('')}</div>
+    </div>`, { kind: 'theme' });
+    setTimeout(() => {
+      $$('[data-theme-opt]').forEach(b => b.onclick = () => {
+        setTheme(b.dataset.themeOpt);
+        closeSheet();
+      });
+    }, 0);
+  }
   function syncLine() {
     const st = Sync.status;
     if (!Sync.on) return '未开启';
@@ -1575,6 +1606,7 @@
   Sync.listeners.add(() => {
     const el = $('#syncState'); if (el) { el.textContent = syncLine(); el.className = 'sync-state ' + Sync.status.state; }
     const m = $('#menu [data-act="sync"] small'); if (m) m.textContent = syncLine();
+    const sv = $('#setSyncVal'); if (sv) sv.textContent = syncLine();
     const f = $('#footnote'); if (f) f.textContent = Sync.on ? '已开启端到端加密同步。不记录任何密码。' : '数据只保存在这台设备的浏览器里，不记录任何密码。想在多台设备上用，可以开启加密同步。';
   });
 
