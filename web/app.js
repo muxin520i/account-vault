@@ -742,6 +742,7 @@
         <div class="sec-title">注册或绑定用的</div>
         <div class="group">${ids.map(i => `<button class="cell" data-identity="${i.id}">${idIcon(i)}<span class="cell-main"><span class="cell-title">${esc(display(i))}</span>${i.label ? `<span class="cell-sub">${esc(i.label)}</span>` : ''}</span>${ICON.chev}</button>`).join('') || '<div class="cell" style="color:var(--secondary)">还没有选择邮箱或手机号</div>'}</div>
         ${a.notes ? `<div class="sec-title">备注</div><div class="notes">${esc(a.notes)}</div>` : ''}
+        <p class="hint" style="margin-top:16px">添加于 ${new Date(a.createdAt || Date.now()).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
       </div>`, { kind: 'account', id });
   }
 
@@ -771,15 +772,18 @@
         </div>
         <div id="esimBox" ${type === 'phone' ? '' : 'hidden'}>
           <div class="group" style="margin-top:16px"><label class="field switch-row"><span>eSIM</span><input type="checkbox" class="switch" id="fEsim" ${esim ? 'checked' : ''}></label></div>
+          <p class="hint">eSIM 没有实体卡，换手机时记得转移。</p>
         </div>
         <div id="viaBox" ${type === 'login' ? '' : 'hidden'}>
           <div class="sec-title">绑定的手机号/邮箱</div>
           <div class="group" id="viaPicks">${viaHtml()}</div>
+          <p class="hint">很多 App 支持用它登录，记录在这里，换手机号时能看出受影响的网站。</p>
         </div>
         <div class="sec-title">卡面</div>
         <div class="group"><div class="colors" id="colors">${colorsHtml()}</div></div>
         <div class="sec-title">备注</div>
         <div class="group"><div class="field stack"><textarea id="fNotes" placeholder="运营商、是否实名、找回方式">${esc(i.notes || '')}</textarea></div></div>
+        <p class="hint">不要在这里填写密码。</p>
       </div>`, { kind: 'form' });
     setTimeout(() => {
       const preview = () => {
@@ -905,10 +909,12 @@
         </div>
         <p class="hint dup" id="dupHint" hidden></p>
         ${idPicksHtml(sel, '用哪个邮箱或手机号注册、绑定的')}
+        <p class="hint">可以多选，比如用邮箱注册、再绑定手机号；用微信、QQ、Facebook 或 Apple 登录的，选下面的登录账号。</p>
         <div class="sec-title">分类</div>
         <div class="group"><div class="cats" id="catPicks">${catList().map(c => `<button class="${c === cat ? 'active' : ''}" data-c="${c}">${c}</button>`).join('')}<button class="cat-edit" data-cat-manage>${ICON.edit} 编辑分类</button></div></div>
         <div class="sec-title">备注</div>
         <div class="group"><div class="field stack"><textarea id="aNotes" placeholder="是否开了两步验证、用户名、会员到期日">${esc(a.notes || '')}</textarea></div></div>
+        <p class="hint">不要在这里填写密码。</p>
       </div>`, { kind: 'form' });
     setTimeout(() => {
       const wireCats = () => {
@@ -1158,8 +1164,10 @@
       <div class="sheet-body form">
         <div class="form-hero" style="--pc:${brand(fakes[0])}"><span class="pk-stack">${fakes.slice(0, 5).map(f => favIcon(f, 'lg')).join('')}</span><b>${picks.length === 1 ? esc(picks[0][0]) : `${esc(picks[0][0])} 等 ${picks.length} 个`}</b></div>
         ${idPicksHtml(sel, '用哪个邮箱或手机号注册、绑定的')}
+        <p class="hint">可以多选，比如用邮箱注册、再绑定了手机号；用微信、QQ、Facebook 或 Apple 登录的，选下面的登录账号。</p>
         <div class="sec-title">账号名</div>
         <div class="group">${picks.map((p, k) => { const n = state.accounts.filter(x => x.name.toLowerCase() === p[0].toLowerCase()).length; return `<div class="field hd-field">${favIcon(fakes[k])}<input data-hd="${k}" value="${esc(hds[k] || '')}" placeholder="${n ? `第 ${n + 1} 个${esc(p[0])}账号，填用户名区分` : `${esc(p[0])}的用户名或昵称（选填）`}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>`; }).join('')}</div>
+        <p class="hint">同一个网站有好几个账号时，靠它区分。</p>
       </div>`, { kind: 'form' });
     setTimeout(() => {
       wirePicks(sel);
@@ -1191,6 +1199,7 @@
       </div>`;
     openSheet(`${bar('取消', '卡片顺序', '完成', 'id="saveOrder"')}
       <div class="sheet-body">
+        <p class="hint" style="margin:2px 4px 0">按住右侧把手上下拖动。排在第一位的卡会在卡包里最先出现。</p>
         ${kinds.map(([k, n]) => `<div class="sec-title">${n}</div><div class="group ord-list" data-kind="${k}">${state.identities.filter(i => i.type === k).map(row).join('')}</div>`).join('')}
       </div>`, { kind: 'order' });
     setTimeout(() => {
@@ -1288,6 +1297,7 @@
       <div class="sheet-body form">
         <div class="group ord-list" id="catList">${list.slice(0, -1).map(row).join('')}</div>
         <div class="group"><div class="ord cat-row cat-fixed"><span class="ord-t"><b>${OTHER}</b><small>${counts[OTHER] || 0} 个 App</small></span></div></div>
+        <p class="hint">按住右侧把手上下拖动。排在前面的分类，在「全部账号」里也排在前面。「其他」不能改名或删除，总在最后。</p>
         <div class="sec-title">添加分类</div>
         <div class="group"><div class="field cat-new" id="catNewF"><input id="catNew" placeholder="分类名，最多 ${CAT_MAX} 个字" autocomplete="off" enterkeyhint="done"><button id="catAdd">添加</button></div></div>
         <p class="hint err" id="catErr" hidden></p>
@@ -1674,7 +1684,9 @@
         <div class="group">
           <button class="cell" id="syncNow"><span class="cell-main"><span class="cell-title tint">立即同步</span></span></button>
         </div>
+        <p class="hint">数据在这台设备上用你的同步密码加密，再存进你 ${Sync.provider === 'gitee' ? 'Gitee' : 'GitHub'} 账号里的一个私密代码片段。平台和任何人都只能看到乱码。在另一台设备上打开“同步”，选同一个平台，填同一个令牌和同步密码，就会自动合并。</p>
         <div class="group"><button class="cell" id="syncOff"><span class="cell-main"><span class="cell-title destructive-text">在这台设备上关闭同步</span></span></button></div>
+        <p class="hint">关闭只影响这台设备，云端的加密数据和本机数据都会保留。</p>
       </div>`, { kind: 'sync' });
       setTimeout(() => {
         $('#syncNow').onclick = () => Sync.now();
@@ -1683,7 +1695,7 @@
       return;
     }
     openSheet(`${bar('取消', '加密同步', '开启', 'id="syncGo"')}<div class="sheet-body form">
-      <div class="form-hero sync-hero" style="--pc:#0a84ff"><span class="icon lg sync-ic">${cloud}</span><b>在你的所有设备上同步</b></div>
+      <div class="form-hero sync-hero" style="--pc:#0a84ff"><span class="icon lg sync-ic">${cloud}</span><b>在你的所有设备上同步</b><p class="sync-sub">端到端加密，只有你的同步密码能解开</p></div>
       <div class="sec-title">存放在哪里</div>
       <div class="seg prov-seg" id="provSeg"><button class="on" data-p="gitee">Gitee · 国内直连</button><button data-p="github">GitHub</button></div>
       <div class="sec-title" id="tokTitle">Gitee 私人令牌</div>
@@ -1691,6 +1703,7 @@
       <p class="hint" id="tokHint"></p>
       <div class="sec-title">同步密码</div>
       <div class="group"><div class="field" id="pwField"><input id="sPw" type="password" placeholder="至少 8 位，所有设备填同一个" autocomplete="new-password"></div></div>
+      <p class="hint">同步密码不会上传，也没法找回。忘了它，云端数据就打不开了，本机数据不受影响。</p>
     </div>`, { kind: 'form' });
     const PROV = {
       gitee: { title: 'Gitee 私人令牌', ph: '32 位私人令牌', ok: t => /^[0-9a-f]{32}$/i.test(t),
