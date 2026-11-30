@@ -81,7 +81,7 @@ fun SitesScreen() {
     a.name.lowercase().contains(q) || a.domain.lowercase().contains(q) || (a.handle ?: "").lowercase().contains(q) || a.notes.lowercase().contains(q) ||
       a.identityIds.mapNotNull { Store.identity(it) }.any { it.value.lowercase().contains(q) || it.label.lowercase().contains(q) }
   }
-  val norm = all.map { Store.catOr(it.category) }.toSet()
+  val norm = all.map { Store.catOf(it.category) }.toSet()
   val cats = Store.allCategories.filter { it in norm }
   val shown = if (cat == "全部" || cat !in cats) cats else listOf(cat)
 
@@ -102,10 +102,10 @@ fun SitesScreen() {
       }
     } else {
       item {
-        Chips(listOf("全部" to "${all.size}") + cats.map { c -> c to "${all.count { Store.catOr(it.category) == c }}" }, cat) { cat = it }
+        Chips(listOf("全部" to "${all.size}") + cats.map { c -> c to "${all.count { Store.catOf(it.category) == c }}" }, cat) { cat = it }
       }
       shown.forEach { c ->
-        val list = filtered.filter { Store.catOr(it.category) == c }.sortedWith(compareBy(nameOrder) { it.name })
+        val list = filtered.filter { Store.catOf(it.category) == c }.sortedWith(compareBy(nameOrder) { it.name })
         if (list.isNotEmpty()) {
           item(key = "h-$c") {
             Row(Modifier.animateItem(fadeInSpec = calm(), placementSpec = calm(), fadeOutSpec = calm()).padding(start = 20.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {

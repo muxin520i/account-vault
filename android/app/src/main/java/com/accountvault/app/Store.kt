@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.builtins.serializer
 import java.time.Instant
 import kotlin.random.Random
 
@@ -151,13 +152,15 @@ object Store {
   fun catOf(c: String) = catOr(c, data)
   fun catFollow(c: String): String { var x = c; var n = 0; while (n < 20) { val nx = catRenames[x] ?: break; x = nx; n++ }; return catOr(x, data) }
   fun addCategory(raw: String): String? {
-    val name = raw.trim(), list = allCategories
+    val name = raw.trim()
+    val list = allCategories
     catProblem(name, list)?.let { return it }
     mutate("已添加分类「$name」") { s -> s.copy(categories = list.dropLast(1) + name + OTHER_CAT) }
     return null
   }
   fun renameCategory(from: String, raw: String): String? {
-    val name = raw.trim(), list = allCategories
+    val name = raw.trim()
+    val list = allCategories
     if (from == OTHER_CAT || name == from) return null
     catProblem(name, list, from)?.let { return it }
     catRenames[from] = name; catRenames.remove(name)

@@ -364,7 +364,8 @@ object Merge {
     accs = accs.map { it.copy(identityIds = it.identityIds.filter { x -> x in idSet }) }
     val old = now - 90 * 86_400_000.0
     // the category list is one value: the side that changed it last wins; a tie takes the larger text (as UTF-16)
-    val ca = a.categoriesAt ?: 0.0, cb = b.categoriesAt ?: 0.0
+    val ca = a.categoriesAt ?: 0.0
+    val cb = b.categoriesAt ?: 0.0
     val w = when { ca > cb -> a; cb > ca -> b; else -> if (joined(a.categories) >= joined(b.categories)) a else b }
     return AtlasData(identities = ids, accounts = accs, deleted = del.filterValues { it >= old }, categories = w.categories, categoriesAt = w.categoriesAt)
   }

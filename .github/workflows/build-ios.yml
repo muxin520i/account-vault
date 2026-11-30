@@ -47,7 +47,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3.7
-          name: 账号仓库 v3.7（按用户要求加回Facebook登录卡(登录卡基线扩为微信/QQ/Facebook/Apple)与设置页分类管理(增删改排序+同步字段categories)；三端+网页全实现）））
+          name: 账号仓库 v3.7（修复Android分类管理编译错误）））
           files: AccountVault-unsigned.ipa
           fail_on_unmatched_files: true
         env:

@@ -384,11 +384,11 @@ fun AccountForm(existing: Account) {
 
   fun pickPreset(p: Preset) {
     hap(TICK); token++; pending = null
-    name = p.name; if (p.domain.isNotEmpty()) domain = p.domain; category = Store.catOr(p.category); icon = null; typed = false
+    name = p.name; if (p.domain.isNotEmpty()) domain = p.domain; category = Store.catOf(p.category); icon = null; typed = false
   }
   fun pickHit(h: AppHit) {
     hap(TICK); val t = ++token
-    name = h.name; if (h.domain.isNotEmpty()) domain = h.domain; category = Store.catOr(h.category); typed = false; pending = h
+    name = h.name; if (h.domain.isNotEmpty()) domain = h.domain; category = Store.catOf(h.category); typed = false; pending = h
     scope.launch { val ic = AppStore.icon(h); if (t == token) { icon = ic; pending = null } }
   }
 
@@ -544,7 +544,7 @@ fun PickerSheet(presetIdentity: String?) {
     else (slideInHorizontally(calm()) { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally(calm()) { it } + fadeOut())
   }, label = "step") { s2 ->
     if (!s2) {
-      val cats = (if (custom.isEmpty()) emptyList() else listOf("我添加的")) + "常用" + Store.allCategories.filter { c -> Presets.all.any { Store.catOr(it.category) == c } }
+      val cats = (if (custom.isEmpty()) emptyList() else listOf("我添加的")) + "常用" + Store.allCategories.filter { c -> Presets.all.any { Store.catOf(it.category) == c } }
       val q = query.trim().lowercase()
       val all = custom + Presets.all
       val mine = q.isEmpty() && cat == "我添加的"
@@ -552,7 +552,7 @@ fun PickerSheet(presetIdentity: String?) {
         "我添加的" -> custom
         // the first 12 most-used apps (3 rows of 4), custom apps only under 我添加的
         "常用" -> Presets.popular.take(12).mapNotNull { n -> Presets.all.firstOrNull { it.name == n } }
-        else -> Presets.all.filter { Store.catOr(it.category) == cat }
+        else -> Presets.all.filter { Store.catOf(it.category) == cat }
       }
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
