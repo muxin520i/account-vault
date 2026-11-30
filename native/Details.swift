@@ -186,7 +186,6 @@ struct AccountDetail: View {
               Text(a.notes).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.horizontal, 20)
             }
-            Text("添加于 " + Date(timeIntervalSince1970: a.createdAt / 1000).formatted(date: .long, time: .omitted))
               .font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 24).padding(.bottom, 30)
           }
         }

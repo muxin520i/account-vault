@@ -47,7 +47,7 @@ struct SettingsSheet: View {
           if !sync.on {
             Button { store.mutate("已载入示例") { s in s = Store.demo() }; store.data.demo = true; store.persist(); store.setKind("email") } label: { Label("载入示例", systemImage: "text.badge.plus") }
           }
-        } footer: { Text("备份是 JSON 文件，和网页版通用。") }
+        }
         Section {
           Link(destination: URL(string: "https://github.com/muxin520i/account-vault/releases/latest")!) {
             HStack {
@@ -56,11 +56,10 @@ struct SettingsSheet: View {
               Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).map { "当前 " + $0 } ?? "").foregroundStyle(.secondary)
             }
           }
-        } footer: { Text("在 GitHub Releases 下载，直接覆盖安装，数据不会丢失。") }
+        }
         Section {
           VStack(spacing: 6) {
             Text("账号仓库").font(.system(size: 15, weight: .semibold))
-            Text("不保存任何密码 · 数据只在本机和你自己的私有 Gist").font(.system(size: 12)).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity)
         }.listRowBackground(Color.clear)
       }
@@ -118,7 +117,7 @@ struct OrderView: View {
           }.padding(.vertical, 2)
         }
         .onMove { from, to in move(type, from, to) }
-      } header: { Text(title) } footer: { if type == lastType { Text("拖动右侧把手排序，排在第一位的卡会在卡包里最先出现。") } }
+      } header: { Text(title) }
     }
   }
   /// the footer hint goes under the last group shown
@@ -155,7 +154,7 @@ struct CategoriesView: View {
         .onMove { from, to in store.moveCategories(from, to) }
         .onDelete { s in if let k = s.first { deleting = all[k] } }
         row(OTHER_CAT)
-      } footer: { Text("拖动右侧把手排序，点分类可以改名。排在前面的分类，在「全部账号」里也排在前面。「其他」不能改名或删除，总在最后。") }
+      }
       Section {
         Button { text = ""; error = ""; adding = true } label: { Label("添加分类", systemImage: "plus") }
       }
@@ -222,7 +221,7 @@ struct SyncView: View {
           }.padding(.vertical, 4)
           Button("立即同步") { Task { await sync.run() } }.disabled(sync.state == "syncing")
         }
-        Section { Button("关闭同步", role: .destructive) { askOff = true } } footer: { Text("关闭后这台设备不再同步，云端和本机的数据都会保留。") }
+        Section { Button("关闭同步", role: .destructive) { askOff = true } }
       } else {
         Section {
           Picker("存放在", selection: $prov) {
@@ -234,7 +233,7 @@ struct SyncView: View {
           SecureField(prov == "gitee" ? "Gitee 私人令牌（勾选 gists）" : "GitHub 令牌（gist 权限）", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
           SecureField("同步密码", text: $pass)
           Link(prov == "gitee" ? "去 Gitee 创建令牌" : "去 GitHub 创建令牌", destination: URL(string: prov == "gitee" ? "https://gitee.com/profile/personal_access_tokens/new" : "https://github.com/settings/tokens/new?scopes=gist&description=账号仓库")!)
-        } footer: { Text("数据先用同步密码加密，再存进你自己的私有 Gist，别人看不到内容。每台设备填同一个令牌和同步密码即可。同步密码忘了就解不开。") }
+        }
         if !error.isEmpty { Section { Text(error).foregroundStyle(.red) } }
         Section {
           Button {

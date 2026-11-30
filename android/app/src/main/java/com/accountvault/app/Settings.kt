@@ -157,7 +157,7 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
         SettingRow(Icons.Outlined.SwapVert, "调整卡片顺序", chevron = true) { go("order") }
         SettingRow(Icons.Outlined.Folder, "分类管理", chevron = true) { go("cats") }
       }
-      FormGroup(footer = "备份是 JSON 文件，和网页版、iOS 版通用。") {
+      FormGroup {
         SettingRow(Icons.Outlined.Upload, "导出备份") { exporter.launch("账号备份-${LocalDate.now()}.json") }
         Divider()
         SettingRow(Icons.Outlined.Download, "导入备份") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
@@ -166,7 +166,7 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
           SettingRow(Icons.Outlined.PlaylistAdd, "载入示例") { Store.loadDemo() }
         }
       }
-      FormGroup(footer = "在 GitHub Releases 下载，直接覆盖安装，数据不会丢失。") {
+      FormGroup {
         val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() }
         val uri = LocalUriHandler.current
         SettingRow(Icons.Outlined.NewReleases, "下载新版本", trailing = { if (ver != null) T("当前 $ver", 14f, color = pal.secondary) }, chevron = true) {
@@ -175,7 +175,6 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
       }
       Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         T("账号仓库", 15f, FontWeight.SemiBold)
-        T("不保存任何密码 · 数据只在本机和你自己的私有 Gist", 12f, color = pal.secondary, modifier = Modifier.padding(top = 6.dp), align = TextAlign.Center)
       }
     }
   }
@@ -187,12 +186,9 @@ fun OrderPage(back: () -> Unit) {
   Column {
     SheetBar("设置", "卡片顺序", null, onLeft = back, leftIcon = true)
     FormScroll {
-      // the hint goes under the last group that has cards
-      val last = listOf("login", "phone", "email").firstOrNull { t -> Store.data.identities.any { it.type == t } }
-      val hint = "长按拖动排序，排在第一位的卡会在卡包里最先出现。"
-      OrderGroup("email", "邮箱", if (last == "email") hint else null)
-      OrderGroup("phone", "手机号", if (last == "phone") hint else null)
-      OrderGroup("login", "登录", if (last == "login") hint else null)
+      OrderGroup("email", "邮箱", null)
+      OrderGroup("phone", "手机号", null)
+      OrderGroup("login", "登录", null)
     }
   }
 }
@@ -325,7 +321,7 @@ fun SyncPage(back: () -> Unit) {
           Divider()
           SettingRow(null, "立即同步", color = if (Sync.state == "syncing") pal.tertiary else pal.accent) { if (Sync.state != "syncing") Sync.runNow() }
         }
-        FormGroup(footer = "关闭后这台设备不再同步，云端和本机的数据都会保留。") {
+        FormGroup {
           SettingRow(null, "关闭同步", color = pal.red) { askOff = true }
         }
       } else {
@@ -335,7 +331,7 @@ fun SyncPage(back: () -> Unit) {
             SettingRow(null, n, trailing = { if (prov == v) Icon(Icons.Outlined.CheckCircle, null, tint = pal.accent) }) { prov = v }
           }
         }
-        FormGroup(footer = "数据先用同步密码加密，再存进你自己的私有 Gist，别人看不到内容。每台设备填同一个令牌和同步密码即可。同步密码忘了就解不开。") {
+        FormGroup {
           SecretField(token, { token = it }, if (prov == "gitee") "Gitee 私人令牌（勾选 gists）" else "GitHub 令牌（gist 权限）")
           Divider()
           SecretField(pass, { pass = it }, "同步密码")

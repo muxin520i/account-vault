@@ -37,7 +37,7 @@ fun CategoriesPage(back: () -> Unit) {
   Column {
     SheetBar(null, "分类管理", "完成") { back() }
     FormScroll {
-      FormGroup(footer = "用上下箭头调整顺序。排在前面的分类，在「全部 App」里也排在前面。「其他」不能改名或删除，总在最后。") {
+      FormGroup {
         list.forEachIndexed { i, c ->
           Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SettingRow(Icons.Outlined.Folder, c, trailing = { T("${Store.catCount(c)} 个 App", 14f, color = pal.secondary) }) { renaming.value = c }

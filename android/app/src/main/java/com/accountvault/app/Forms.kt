@@ -268,7 +268,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
         }
         if (login) {
           val choices = Store.data.identities.filter { !it.isLogin && it.id != existing?.id }
-          FormGroup("绑定的手机号/邮箱", "很多 App 支持用它登录，记录在这里，换手机号时能看出受影响的网站。") {
+          FormGroup("绑定的手机号/邮箱") {
             @Composable fun opt(i: Identity?) {
               val on = via == i?.id
               Row(Modifier.fillMaxWidth().press(1f) { hap(TICK); via = i?.id }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -285,7 +285,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
             choices.forEach { Divider(); opt(it) }
           }
         }
-        if (type == "phone") FormGroup(null, "eSIM 没有实体卡，换手机时记得转移。") {
+        if (type == "phone") FormGroup {
           Row(Modifier.fillMaxWidth().press(1f) { hap(TICK); esim = !esim }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T("eSIM", 16f, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(esim, { hap(TICK); esim = it }, colors = androidx.compose.material3.SwitchDefaults.colors(
@@ -311,7 +311,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
             }
           }
         }
-        FormGroup("备注", "不要在这里填写密码。") {
+        FormGroup("备注") {
           Field(notes, { notes = it }, if (login) "实名、绑定的银行卡、找回方式" else "运营商、是否实名、找回方式", lines = 4)
         }
       }
@@ -647,7 +647,7 @@ fun PickerSheet(presetIdentity: String?) {
       Column {
         SheetBar("返回", "选择身份", "保存", onLeft = { step2 = false }, leftIcon = true) { save() }
         FormScroll {
-          FormGroup("${picked.size} 个网站与 App", "同一个网站有几个账号，可以分别记一条，用账号名区分。点图标可以更换。") {
+          FormGroup("${picked.size} 个网站与 App") {
             picked.forEachIndexed { n, p ->
               if (n > 0) Divider()
               val k = key(p)
