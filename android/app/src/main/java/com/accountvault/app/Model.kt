@@ -46,7 +46,7 @@ data class Identity(
   @Serializable(with = MsSerializer::class) val order: Double? = null,
   /** Phone only: an eSIM (no physical card). Written only when true; key omitted otherwise. */
   val esim: Boolean? = null,
-  /** Login only: "wechat" | "apple". Key omitted for email / phone. */
+  /** Login only: "wechat" | "qq" | "facebook" | "apple". Key omitted for email / phone. */
   val provider: String? = null,
   /** Login only: id of the email / phone identity this login is bound to. Key omitted when empty. */
   val via: String? = null,
@@ -56,15 +56,17 @@ data class Identity(
   val isLogin get() = type == "login"
   val isApple get() = isLogin && provider == "apple"
   val isQQ get() = isLogin && provider == "qq"
-  val isWechat get() = isLogin && !isApple && !isQQ
+  val isFacebook get() = isLogin && provider == "facebook"
+  val isWechat get() = isLogin && !isApple && !isQQ && !isFacebook
 }
 
 /** Identity kinds in wallet order. */
 val KINDS = listOf("email", "phone", "login")
 fun kindRank(t: String) = KINDS.indexOf(t).let { if (it < 0) KINDS.size else it }
 
-fun providerName(p: String?) = when (p) { "apple" -> "Apple 账户"; "qq" -> "QQ"; else -> "微信" }
-fun providerColor(p: String?) = when (p) { "apple" -> "#1d1d1f"; "qq" -> "#12b7f5"; else -> "#07c160" }
+fun providerName(p: String?) = when (p) { "apple" -> "Apple 账户"; "qq" -> "QQ"; "facebook" -> "Facebook"; else -> "微信" }
+fun providerColor(p: String?) = when (p) { "apple" -> "#1d1d1f"; "qq" -> "#12b7f5"; "facebook" -> "#1877f2"; else -> "#07c160" }
+val LOGIN_PROVIDERS = listOf("wechat", "qq", "facebook", "apple")
 
 /** 微信号: at least one char. QQ: a 5–12 digit number or an email. Apple ID: an email, or a phone number with >= 5 digits. */
 fun validLogin(provider: String?, value: String): Boolean {
@@ -74,6 +76,7 @@ fun validLogin(provider: String?, value: String): Boolean {
     val d = v.filter { it != ' ' }
     return (d.length in 5..12 && d.all { it.isDigit() }) || Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""").matches(v)
   }
+  if (provider == "facebook") return !v.contains('@') || Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""").matches(v)
   if (provider != "apple") return true
   if (Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""").matches(v)) return true
   return !v.contains('@') && v.count { it.isDigit() } >= 5 && v.all { it.isDigit() || it in " +-()" }
@@ -100,6 +103,9 @@ data class AtlasData(
   val accounts: List<Account> = emptyList(),
   val deleted: Map<String, @Serializable(with = MsSerializer::class) Double> = emptyMap(),
   val demo: Boolean? = null,
+  /** the user's categories in order; null = DEFAULT_CATS. One value with one stamp: sync takes the side whose list changed last. */
+  val categories: List<String>? = null,
+  @Serializable(with = MsSerializer::class) val categoriesAt: Double? = null,
 )
 
 val JSON = Json {
@@ -152,7 +158,31 @@ fun newID(): String {
 }
 fun nowMS(): Double = System.currentTimeMillis().toDouble()
 
-val CATS = listOf("社交", "购物", "支付金融", "开发", "AI", "娱乐", "游戏", "出行", "工具", "加密", "其他")
+/// categories are the user's own: the ordered list lives in AtlasData.categories (null = these). 其他 always last.
+val DEFAULT_CATS = listOf("社交", "购物", "支付金融", "开发", "AI", "娱乐", "游戏", "出行", "生活", "工具", "加密", "其他")
+val CATS = DEFAULT_CATS   // kept as an alias for the fixed default list
+const val OTHER_CAT = "其他"
+const val CAT_MAX = 8
+val CAT_RESERVED = setOf("全部", "常用", "我添加的")
+
+/// in order: the saved list (or defaults), then any category an account still uses that isn't in it; 其他 last
+fun catList(d: AtlasData): List<String> {
+  val out = mutableListOf<String>()
+  val base = if (d.categories.isNullOrEmpty()) DEFAULT_CATS else d.categories!!
+  for (c in base) if (c.isNotBlank() && c != OTHER_CAT && !out.contains(c)) out.add(c)
+  val extra = d.accounts.map { it.category }.filter { it.isNotEmpty() && it != OTHER_CAT && !out.contains(it) }.distinct().sorted()
+  return out + extra + OTHER_CAT
+}
+/// a preset category that isn't in the list (deleted or renamed) becomes 其他
+fun catOr(c: String, d: AtlasData): String = if (catList(d).contains(c)) c else OTHER_CAT
+/// why a (trimmed) name can't be a category, null when it can
+fun catProblem(name: String, list: List<String>, except: String? = null): String? = when {
+  name.isEmpty() -> "分类名不能为空"
+  name.length > CAT_MAX -> "分类名最多 ${CAT_MAX} 个字"
+  CAT_RESERVED.contains(name) -> "这个名字不能用"
+  list.any { it != except && it.equals(name, ignoreCase = true) } -> "已经有这个分类了"
+  else -> null
+}
 
 data class Preset(val name: String, val domain: String, val category: String, val color: String, val aliases: String = "")
 
@@ -333,8 +363,12 @@ object Merge {
     val idSet = ids.map { it.id }.toSet()
     accs = accs.map { it.copy(identityIds = it.identityIds.filter { x -> x in idSet }) }
     val old = now - 90 * 86_400_000.0
-    return AtlasData(identities = ids, accounts = accs, deleted = del.filterValues { it >= old })
+    // the category list is one value: the side that changed it last wins; a tie takes the larger text (as UTF-16)
+    val ca = a.categoriesAt ?: 0.0, cb = b.categoriesAt ?: 0.0
+    val w = when { ca > cb -> a; cb > ca -> b; else -> if (joined(a.categories) >= joined(b.categories)) a else b }
+    return AtlasData(identities = ids, accounts = accs, deleted = del.filterValues { it >= old }, categories = w.categories, categoriesAt = w.categoriesAt)
   }
+  private fun joined(c: List<String>?) = (c ?: emptyList()).joinToString("\n")
   /** Signature used to decide whether anything changed (order-sensitive like the iOS one). */
-  fun sig(d: AtlasData): String = encodeAtlas(AtlasData(d.identities, d.accounts, d.deleted.toSortedMap()))
+  fun sig(d: AtlasData): String = encodeAtlas(AtlasData(d.identities, d.accounts, d.deleted.toSortedMap(), categories = d.categories)) + "|${d.categoriesAt ?: 0.0}"
 }

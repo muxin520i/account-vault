@@ -113,14 +113,26 @@ struct Identity: Codable, Identifiable, Hashable {
   var isLogin: Bool { type == "login" }
   var isApple: Bool { isLogin && provider == "apple" }
   var isQQ: Bool { isLogin && provider == "qq" }
-  /// "wechat" | "qq" | "apple" for a login card (anything unknown reads as 微信)
-  var loginProvider: String { isApple ? "apple" : isQQ ? "qq" : "wechat" }
-  /// 微信 / QQ / Apple 账户 (login cards), 手机号, 邮箱
-  var kindName: String { isLogin ? (isApple ? "Apple 账户" : isQQ ? "QQ" : "微信") : isPhone ? "手机号" : "邮箱" }
+  var isFacebook: Bool { isLogin && provider == "facebook" }
+  /// "wechat" | "qq" | "facebook" | "apple" for a login card (anything unknown reads as 微信)
+  var loginProvider: String { isApple ? "apple" : isQQ ? "qq" : isFacebook ? "facebook" : "wechat" }
+  /// 微信 / QQ / Facebook / Apple 账户 (login cards), 手机号, 邮箱
+  var kindName: String { isLogin ? loginName(loginProvider) : isPhone ? "手机号" : "邮箱" }
 }
 
 let KINDS = ["email", "phone", "login"]
-func loginDefaultColor(_ provider: String) -> String { provider == "apple" ? "#1d1d1f" : provider == "qq" ? "#12b7f5" : "#07c160" }
+func loginDefaultColor(_ provider: String) -> String { provider == "apple" ? "#1d1d1f" : provider == "qq" ? "#12b7f5" : provider == "facebook" ? "#1877f2" : "#07c160" }
+/// the login cards you can make, in picker order
+let LOGIN_PROVIDERS = ["wechat", "qq", "facebook", "apple"]
+/// a login provider in words ("apple": pre-2.4 data only)
+func loginName(_ provider: String) -> String { provider == "apple" ? "Apple 账户" : provider == "qq" ? "QQ" : provider == "facebook" ? "Facebook" : "微信" }
+/// the login cards' group name: 微信 / QQ, or 社交账号 once there is a Facebook card
+func loginGroupName(_ d: AtlasData) -> String { d.identities.contains(where: { $0.isFacebook }) ? "社交账号" : "微信 / QQ" }
+/// a Facebook value that is a phone number or numeric ID (digits, spaces, + - ( ))
+func digitsy(_ v: String) -> Bool {
+  let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+  return !t.isEmpty && t.contains(where: { $0.isASCII && $0.isNumber }) && t.allSatisfy { ($0.isASCII && $0.isNumber) || " +-()".contains($0) }
+}
 /// 微信号: at least one character. QQ: a 5–12 digit number or an email. Apple ID: an email, or a phone number (≥5 digits).
 func loginValueValid(provider: String, value: String) -> Bool {
   let v = value.trimmingCharacters(in: .whitespaces)
@@ -129,6 +141,7 @@ func loginValueValid(provider: String, value: String) -> Bool {
     let d = v.filter { $0 != " " }
     return (d.count >= 5 && d.count <= 12 && d.allSatisfy(\.isNumber)) || v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil
   }
+  if provider == "facebook" { return !v.contains("@") || v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil }
   if provider != "apple" { return true }
   if v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil { return true }
   return v.allSatisfy { $0.isNumber || " +-()".contains($0) } && v.filter(\.isNumber).count >= 5
@@ -196,8 +209,12 @@ struct AtlasData: Codable {
   var accounts: [Account] = []
   var deleted: [String: Double] = [:]
   var demo: Bool? = nil
-  init(identities: [Identity] = [], accounts: [Account] = [], deleted: [String: Double] = [:], demo: Bool? = nil) {
-    self.identities = identities; self.accounts = accounts; self.deleted = deleted; self.demo = demo
+  /// the user's categories in order; nil = DEFAULT_CATS. One value with one stamp: sync takes the side
+  /// whose list changed last. Older clients drop both keys (their list is just the defaults).
+  var categories: [String]? = nil
+  var categoriesAt: Double? = nil
+  init(identities: [Identity] = [], accounts: [Account] = [], deleted: [String: Double] = [:], demo: Bool? = nil, categories: [String]? = nil) {
+    self.identities = identities; self.accounts = accounts; self.deleted = deleted; self.demo = demo; self.categories = categories
   }
   init(from d: Decoder) throws {
     let c = try d.container(keyedBy: CodingKeys.self)
@@ -210,6 +227,8 @@ struct AtlasData: Codable {
     accounts = accounts.filter { sa.insert($0.id).inserted }
     deleted = (try? c.decode([String: Double].self, forKey: .deleted)) ?? [:]
     demo = try? c.decode(Bool.self, forKey: .demo)
+    categories = try? c.decode([String].self, forKey: .categories)
+    categoriesAt = try? c.decode(Double.self, forKey: .categoriesAt)
   }
 }
 
@@ -232,7 +251,34 @@ func newID() -> String {
 }
 func nowMS() -> Double { (Date().timeIntervalSince1970 * 1000).rounded() }
 
-let CATS = ["社交", "购物", "支付金融", "开发", "AI", "娱乐", "游戏", "出行", "工具", "加密", "其他"]
+/// categories are the user's own: the ordered list lives in the synced data (AtlasData.categories, nil = these).
+/// 其他 is always there and always last; it can't be renamed or deleted.
+let DEFAULT_CATS = ["社交", "购物", "支付金融", "开发", "AI", "娱乐", "游戏", "出行", "生活", "工具", "加密", "其他"]
+let CATS = DEFAULT_CATS   // kept as an alias for the fixed default list
+let OTHER_CAT = "其他"
+let CAT_MAX = 8
+let CAT_RESERVED: Set<String> = ["全部", "常用", "我添加的"]
+
+/// in order: the saved list (or the defaults), then any category an account still uses that isn't in it
+/// (renamed on another device, an older client), so nothing disappears; 其他 always last
+func catList(_ d: AtlasData) -> [String] {
+  var out: [String] = []
+  let base = (d.categories?.isEmpty ?? true) ? DEFAULT_CATS : d.categories!
+  for c in base where !c.trimmingCharacters(in: .whitespaces).isEmpty && c != OTHER_CAT && !out.contains(c) { out.append(c) }
+  var extra = Set<String>()
+  for a in d.accounts where !a.category.isEmpty && a.category != OTHER_CAT && !out.contains(a.category) { extra.insert(a.category) }
+  return out + extra.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) } + [OTHER_CAT]
+}
+/// a preset/sample category that isn't in the list (deleted or renamed) becomes 其他
+func catOrIn(_ c: String, _ d: AtlasData) -> String { catList(d).contains(c) ? c : OTHER_CAT }
+/// why a (trimmed) name can't be a category, nil when it can
+func catProblem(_ name: String, in list: [String], except: String? = nil) -> String? {
+  if name.isEmpty { return "分类名不能为空" }
+  if name.count > CAT_MAX { return "分类名最多 \(CAT_MAX) 个字" }
+  if CAT_RESERVED.contains(name) { return "这个名字不能用" }
+  if list.contains(where: { $0 != except && $0.lowercased() == name.lowercased() }) { return "已经有这个分类了" }
+  return nil
+}
 
 struct Preset: Hashable { let name: String; let domain: String; let category: String; let color: String; var icon: String? = nil; var aliases: String = "" }
 
@@ -322,7 +368,8 @@ struct AtlasIndex {
   var logins: [Identity] = []                    // 微信 / Apple
   var boundLogins: [String: [Identity]] = [:]    // email/phone id -> login cards bound to it
   var categoryCount: [String: Int] = [:]
-  var categories: [String] = []
+  var categories: [String] = []                  // the ones with apps, in the user's order
+  var allCategories: [String] = DEFAULT_CATS   // every category, in the user's order (其他 last)
   var byCategory: [String: [Account]] = [:]      // sorted by name
   init() {}
   init(_ d: AtlasData) {
@@ -337,12 +384,14 @@ struct AtlasIndex {
     for a in byName {
       accountByID[a.id] = a
       for id in a.identityIds { byIdentity[id, default: []].append(a) }
-      categoryCount[a.category, default: 0] += 1
-      byCategory[a.category, default: []].append(a)
+      let c = catOrIn(a.category, d)
+      categoryCount[c, default: 0] += 1
+      byCategory[c, default: []].append(a)
     }
     recent = Array(d.accounts.sorted { $0.createdAt > $1.createdAt }.prefix(5))
-    let have = Set(categoryCount.keys)
-    categories = CATS.filter { have.contains($0) } + have.filter { !CATS.contains($0) }.sorted()
+    let all = catList(d)
+    allCategories = all
+    categories = all.filter { categoryCount[$0] != nil }
   }
 }
 
@@ -365,6 +414,8 @@ final class Store {
 
   @ObservationIgnored private var seenI: [String: Identity] = [:]
   @ObservationIgnored private var seenA: [String: Account] = [:]
+  @ObservationIgnored private var seenCats: [String]? = nil
+  @ObservationIgnored private var catRenames: [String: String] = [:]
   @ObservationIgnored private var undoSnap: AtlasData? = nil
   private let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("atlas.json")
   private let io = DispatchQueue(label: "atlas.persist", qos: .utility)
@@ -459,6 +510,7 @@ final class Store {
     seenI = [:]; seenA = [:]
     for x in data.identities { seenI[x.id] = Store.plain(x) }
     for x in data.accounts { seenA[x.id] = Store.plain(x) }
+    seenCats = data.categories
   }
   /// stamps changed records (compared field by field, ignoring updatedAt) and tombstones removed ones
   private func stamp(_ d: inout AtlasData) {
@@ -476,6 +528,8 @@ final class Store {
     }
     for id in seenI.keys where !live.contains(id) { d.deleted[id] = now }
     for id in seenA.keys where !live.contains(id) { d.deleted[id] = now }
+    // the category list is one value with one stamp (sync takes the side that changed it last)
+    if d.categories != seenCats { d.categoriesAt = now }
   }
   func save() {
     var d = data
@@ -519,6 +573,51 @@ final class Store {
   func setKind(_ k: String, focus: String? = nil) {
     kind = k
     activeID = focus ?? deck.first?.id ?? "add"
+  }
+
+  // MARK: - categories (add / rename / delete / reorder). Every change is saved right away.
+  /// follow a category through this session's renames, then make sure it still exists
+  func catOr(_ c: String) -> String { catOrIn(c, data) }
+  func catFollow(_ c: String) -> String {
+    var c = c
+    for _ in 0..<20 { guard let n = catRenames[c] else { break }; c = n }
+    return catOrIn(c, data)
+  }
+  func addCategory(_ raw: String) -> String? {
+    let name = raw.trimmingCharacters(in: .whitespaces), list = index.allCategories
+    if let bad = catProblem(name, in: list) { return bad }
+    mutate("已添加分类「\(name)」") { s in s.categories = Array(list.dropLast()) + [name, OTHER_CAT] }
+    return nil
+  }
+  func renameCategory(_ from: String, to raw: String) -> String? {
+    let name = raw.trimmingCharacters(in: .whitespaces), list = index.allCategories
+    guard from != OTHER_CAT, name != from else { return nil }
+    if let bad = catProblem(name, in: list, except: from) { return bad }
+    catRenames[from] = name; catRenames[name] = nil
+    var saved = (UserDefaults.standard.array(forKey: "atlas.custom") as? [[String]]) ?? []
+    if saved.contains(where: { $0.count > 2 && $0[2] == from }) {
+      saved = saved.map { t in var t = t; if t.count > 2 && t[2] == from { t[2] = name }; return t }
+      UserDefaults.standard.set(saved, forKey: "atlas.custom"); customRev &+= 1
+    }
+    mutate("已改名为「\(name)」") { s in
+      s.categories = list.map { $0 == from ? name : $0 }
+      for k in s.accounts.indices where s.accounts[k].category == from { s.accounts[k].category = name }
+    }
+    return nil
+  }
+  func deleteCategory(_ c: String) {
+    guard c != OTHER_CAT else { return }
+    let list = index.allCategories
+    mutate("已删除分类「\(c)」") { s in
+      s.categories = list.filter { $0 != c }
+      for k in s.accounts.indices where s.accounts[k].category == c { s.accounts[k].category = OTHER_CAT }
+    }
+  }
+  /// offsets within the list without 其他 (it stays last)
+  func moveCategories(_ from: IndexSet, _ to: Int) {
+    var l = Array(index.allCategories.dropLast())
+    l.move(fromOffsets: from, toOffset: to)
+    mutate(nil) { s in s.categories = l + [OTHER_CAT] }
   }
 
   // apps the user typed in by hand come back in the picker.
@@ -576,13 +675,17 @@ final class Store {
     let iso = ISO8601DateFormatter().string(from: Date())
     let ids = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(data.identities))) ?? []
     let accs = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(data.accounts))) ?? []
-    let o: [String: Any] = ["app": "atlas", "version": 1, "exportedAt": iso, "identities": ids, "accounts": accs]
+    var o: [String: Any] = ["app": "atlas", "version": 1, "exportedAt": iso, "identities": ids, "accounts": accs]
+    if let c = data.categories { o["categories"] = c }
     return (try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys])) ?? Data()
   }
   func importBackup(_ d: Data) -> Bool {
     guard let b = try? JSONDecoder().decode(AtlasData.self, from: d),
           let raw = try? JSONSerialization.jsonObject(with: d) as? [String: Any], raw["identities"] is [Any], raw["accounts"] is [Any] else { return false }
-    mutate("已导入 \(b.identities.count) 个身份和 \(b.accounts.count) 个网站") { s in s.identities = b.identities; s.accounts = b.accounts }
+    mutate("已导入 \(b.identities.count) 个身份和 \(b.accounts.count) 个网站") { s in
+      s.identities = b.identities; s.accounts = b.accounts
+      if let c = b.categories { s.categories = c }   // a backup without a list keeps the categories you have
+    }
     setKind(kind)
     return true
   }

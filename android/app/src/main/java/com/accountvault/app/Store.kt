@@ -53,6 +53,8 @@ object Store {
   var ready = false; private set
 
   private var seen = HashMap<String, Any>()
+  private var seenCats: List<String>? = null
+  private var catRenames = HashMap<String, String>()
   private var undoSnap: AtlasData? = null
   private var toastJob: Job? = null
 
@@ -130,6 +132,7 @@ object Store {
     seen = HashMap()
     for (x in data.identities) seen[x.id] = x.copy(updatedAt = null)
     for (x in data.accounts) seen[x.id] = x.copy(updatedAt = null)
+    seenCats = data.categories
   }
   fun save() {
     val now = nowMS()
@@ -138,8 +141,42 @@ object Store {
     val ids = data.identities.map { x -> live += x.id; del.remove(x.id); if (seen[x.id] != x.copy(updatedAt = null) || x.updatedAt == null) x.copy(updatedAt = now) else x }
     val accs = data.accounts.map { x -> live += x.id; del.remove(x.id); if (seen[x.id] != x.copy(updatedAt = null) || x.updatedAt == null) x.copy(updatedAt = now) else x }
     for (id in seen.keys) if (id !in live) del[id] = now
-    data = data.copy(identities = ids, accounts = accs, deleted = del)
+    // the category list is one value with one stamp (sync takes the side that changed it last)
+    val catsAt = if (data.categories != seenCats) now else data.categoriesAt
+    data = data.copy(identities = ids, accounts = accs, deleted = del, categoriesAt = catsAt)
     remember(); persist(); onSaved?.invoke()
+  }
+  // ---- categories ----
+  val allCategories: List<String> get() = catList(data)
+  fun catOf(c: String) = catOr(c, data)
+  fun catFollow(c: String): String { var x = c; var n = 0; while (n < 20) { val nx = catRenames[x] ?: break; x = nx; n++ }; return catOr(x, data) }
+  fun addCategory(raw: String): String? {
+    val name = raw.trim(), list = allCategories
+    catProblem(name, list)?.let { return it }
+    mutate("已添加分类「$name」") { s -> s.copy(categories = list.dropLast(1) + name + OTHER_CAT) }
+    return null
+  }
+  fun renameCategory(from: String, raw: String): String? {
+    val name = raw.trim(), list = allCategories
+    if (from == OTHER_CAT || name == from) return null
+    catProblem(name, list, from)?.let { return it }
+    catRenames[from] = name; catRenames.remove(name)
+    mutate("已改名为「$name」") { s -> s.copy(categories = list.map { if (it == from) name else it }, accounts = s.accounts.map { if (it.category == from) it.copy(category = name) else it }) }
+    return null
+  }
+  fun deleteCategory(c: String) {
+    if (c == OTHER_CAT) return
+    val list = allCategories
+    mutate("已删除分类「$c」") { s -> s.copy(categories = list.filter { it != c }, accounts = s.accounts.map { if (it.category == c) it.copy(category = OTHER_CAT) else it }) }
+  }
+  fun moveCategories(from: List<Int>, to: Int) {
+    val l = allCategories.dropLast(1).toMutableList()
+    var dest = to
+    val items = from.sorted().map { l[it] }
+    for (i in from.sorted().asReversed()) l.removeAt(i)
+    dest = dest.coerceIn(0, l.size)
+    l.addAll(dest, items)
+    mutate(null) { s -> s.copy(categories = l + OTHER_CAT) }
   }
   fun persist() {
     runCatching {
@@ -148,6 +185,7 @@ object Store {
   }
   /** replace everything (sync merge), without new stamps */
   fun adopt(d: AtlasData) { data = d; remember(); persist(); fixActive() }
+  fun catCount(c: String) = data.accounts.count { catOr(it.category, data) == c }
   private fun fixActive() { if (active == null || deck.none { it.id == activeID }) activeID = deck.firstOrNull()?.id ?: "add" }
 
   fun show(text: String, action: String? = null, fn: (() -> Unit)? = null) {
@@ -234,6 +272,7 @@ object Store {
       put("exportedAt", kotlinx.serialization.json.JsonPrimitive(Instant.now().toString()))
       put("identities", JSON.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Identity.serializer()), data.identities))
       put("accounts", JSON.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Account.serializer()), data.accounts))
+      data.categories?.let { put("categories", JSON.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(String.serializer()), it)) }
     }
     return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), o)
   }
@@ -241,7 +280,7 @@ object Store {
     val raw = runCatching { JSON.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return false
     if (raw["identities"] !is kotlinx.serialization.json.JsonArray || raw["accounts"] !is kotlinx.serialization.json.JsonArray) return false
     val b = runCatching { decodeAtlas(text) }.getOrNull() ?: return false
-    mutate("已导入 ${b.identities.size} 个身份和 ${b.accounts.size} 个网站") { it.copy(identities = b.identities, accounts = b.accounts) }
+    mutate("已导入 ${b.identities.size} 个身份和 ${b.accounts.size} 个网站") { s -> s.copy(identities = b.identities, accounts = b.accounts, categories = b.categories ?: s.categories) }
     setKind(kind)
     return true
   }

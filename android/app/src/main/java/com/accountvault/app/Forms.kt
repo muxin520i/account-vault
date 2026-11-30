@@ -186,7 +186,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
   var type by remember { mutableStateOf(existing?.type ?: type0) }
   var value by remember { mutableStateOf(existing?.value ?: "") }
   var label by remember { mutableStateOf(existing?.label ?: "") }
-  var provider by remember { mutableStateOf(existing?.provider ?: "wechat") }
+  var provider by remember { mutableStateOf(existing?.provider?.takeIf { LOGIN_PROVIDERS.contains(it) } ?: "wechat") }
   var via by remember { mutableStateOf(existing?.via?.takeIf { v -> Store.identity(v)?.let { !it.isLogin } == true }) }
   // a new login card starts in its brand colour, until the user picks one
   var colorTouched by remember { mutableStateOf(existing != null) }
@@ -201,6 +201,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
   val sample = when {
     login && provider == "apple" -> "name@icloud.com"
     login && provider == "qq" -> "10001"
+    login && provider == "facebook" -> "atlas.fb"
     login -> "wxid_atlas"
     type == "email" -> "name@example.com"
     else -> "+86 138 0000 0000"
@@ -240,23 +241,24 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
           Segmented(listOf("email" to "邮箱", "phone" to "手机号", "login" to "登录"), type) { type = it; autoColor() }
         }
         if (login) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          listOf("wechat", "qq", "apple").forEach { p ->
+          listOf("wechat", "qq", "facebook", "apple").forEach { p ->
             val on = provider == p
             val c = hex(providerColor(p)).let { if (p == "apple" && pal.dark) Color.White else it }
             Row(Modifier.weight(1f).height(40.dp).press(0.95f) { if (!on) { hap(TICK); provider = p; autoColor() } }.clip(CircleShape)
               .background(if (on) c.copy(alpha = 0.18f) else pal.glass).border(if (on) 1.5.dp else 0.dp, if (on) c else Color.Transparent, CircleShape),
               horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-              LoginGlyph(Identity("_", "login", provider = p), 18.dp, if (on) c else pal.secondary)
-              Spacer(Modifier.width(6.dp))
-              T(when (p) { "apple" -> "Apple"; "qq" -> "QQ"; else -> "微信" }, 15f, FontWeight.SemiBold, if (on) pal.primary else pal.secondary)
+              LoginGlyph(Identity("_", "login", provider = p), 16.dp, if (on) c else pal.secondary)
+              Spacer(Modifier.width(4.dp))
+              T(when (p) { "apple" -> "Apple"; "qq" -> "QQ"; "facebook" -> "FB"; else -> "微信" }, 14f, FontWeight.SemiBold, if (on) pal.primary else pal.secondary)
             }
           }
         }
-        FormGroup(when { login && provider == "apple" -> "Apple ID"; login && provider == "qq" -> "QQ 号"; login -> "微信号"; type == "email" -> "地址"; else -> "号码" },
-          if (login && value.isNotBlank() && !valid) (if (provider == "qq") "QQ 号是 5 到 12 位数字，或填 QQ 邮箱。" else "Apple ID 是邮箱或手机号。") else null) {
+        FormGroup(when { login && provider == "apple" -> "Apple ID"; login && provider == "qq" -> "QQ 号"; login && provider == "facebook" -> "Facebook 账号"; login -> "微信号"; type == "email" -> "地址"; else -> "号码" },
+          if (login && value.isNotBlank() && !valid) (if (provider == "qq") "QQ 号是 5 到 12 位数字，或填 QQ 邮箱。" else if (provider == "facebook") "填一下 Facebook 用户名、ID、邮箱或手机号。" else "Apple ID 是邮箱或手机号。") else null) {
           Field(value, { value = it }, when {
             login && provider == "apple" -> "name@icloud.com 或手机号"
             login && provider == "qq" -> "QQ 号或 QQ 邮箱"
+            login && provider == "facebook" -> "用户名、ID、邮箱或手机号"
             login -> "wxid 或自定义微信号"
             type == "email" -> "name@example.com"
             else -> "+86 138 0000 0000"
@@ -349,7 +351,7 @@ private fun SuggestRow(title: String, sub: String, onClick: () -> Unit, icon: @C
 fun AccountForm(existing: Account) {
   var name by remember { mutableStateOf(existing.name) }
   var domain by remember { mutableStateOf(existing.domain) }
-  var category by remember { mutableStateOf(existing.category) }
+  var category by remember { mutableStateOf(Store.catFollow(existing.category)) }
   var handle by remember { mutableStateOf(existing.handle ?: "") }
   var notes by remember { mutableStateOf(existing.notes) }
   var ids by remember { mutableStateOf(existing.identityIds) }
@@ -382,11 +384,11 @@ fun AccountForm(existing: Account) {
 
   fun pickPreset(p: Preset) {
     hap(TICK); token++; pending = null
-    name = p.name; if (p.domain.isNotEmpty()) domain = p.domain; category = p.category; icon = null; typed = false
+    name = p.name; if (p.domain.isNotEmpty()) domain = p.domain; category = Store.catOr(p.category); icon = null; typed = false
   }
   fun pickHit(h: AppHit) {
     hap(TICK); val t = ++token
-    name = h.name; if (h.domain.isNotEmpty()) domain = h.domain; category = h.category; typed = false; pending = h
+    name = h.name; if (h.domain.isNotEmpty()) domain = h.domain; category = Store.catOr(h.category); typed = false; pending = h
     scope.launch { val ic = AppStore.icon(h); if (t == token) { icon = ic; pending = null } }
   }
 
@@ -444,7 +446,7 @@ fun AccountForm(existing: Account) {
             T("分类", 17f, modifier = Modifier.weight(1f)); T(category, 17f, color = pal.secondary)
           }
           DropdownMenu(catMenu, { catMenu = false }) {
-            CATS.forEach { c -> DropdownMenuItem({ Text(c) }, { category = c; catMenu = false }) }
+            (if (Store.allCategories.contains(category)) Store.allCategories else Store.allCategories.dropLast(1) + category + OTHER_CAT).forEach { c -> DropdownMenuItem({ Text(c) }, { category = c; catMenu = false }) }
           }
         }
       }
@@ -542,7 +544,7 @@ fun PickerSheet(presetIdentity: String?) {
     else (slideInHorizontally(calm()) { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally(calm()) { it } + fadeOut())
   }, label = "step") { s2 ->
     if (!s2) {
-      val cats = (if (custom.isEmpty()) emptyList() else listOf("我添加的")) + "常用" + CATS.filter { c -> Presets.all.any { it.category == c } }
+      val cats = (if (custom.isEmpty()) emptyList() else listOf("我添加的")) + "常用" + Store.allCategories.filter { c -> Presets.all.any { Store.catOr(it.category) == c } }
       val q = query.trim().lowercase()
       val all = custom + Presets.all
       val mine = q.isEmpty() && cat == "我添加的"
@@ -550,7 +552,7 @@ fun PickerSheet(presetIdentity: String?) {
         "我添加的" -> custom
         // the first 12 most-used apps (3 rows of 4), custom apps only under 我添加的
         "常用" -> Presets.popular.take(12).mapNotNull { n -> Presets.all.firstOrNull { it.name == n } }
-        else -> Presets.all.filter { it.category == cat }
+        else -> Presets.all.filter { Store.catOr(it.category) == cat }
       }
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {

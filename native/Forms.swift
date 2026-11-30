@@ -19,7 +19,7 @@ struct IdentityForm: View {
   init(existing: Identity?, type: String, defaultColor: String) {
     self.existing = existing
     let t = existing?.type ?? type
-    let p = existing?.provider ?? "wechat"
+    let p = existing.flatMap { e in LOGIN_PROVIDERS.contains(e.provider ?? "") ? e.provider : nil } ?? "wechat"
     baseColor = defaultColor
     _type = State(initialValue: t)
     _value = State(initialValue: existing?.value ?? "")
@@ -36,14 +36,14 @@ struct IdentityForm: View {
     switch type {
     case "email": return "name@example.com"
     case "phone": return "+86 138 0000 0000"
-    default: return provider == "apple" ? "name@icloud.com 或手机号" : provider == "qq" ? "QQ 号或 QQ 邮箱" : "wxid 或自定义微信号"
+    default: return provider == "apple" ? "name@icloud.com 或手机号" : provider == "qq" ? "QQ 号或 QQ 邮箱" : provider == "facebook" ? "用户名、ID、邮箱或手机号" : "wxid 或自定义微信号"
     }
   }
   var sample: String {
     switch type {
     case "email": return "name@example.com"
     case "phone": return "+86 138 0000 0000"
-    default: return provider == "apple" ? "name@icloud.com" : provider == "qq" ? "10001" : "wxid_example"
+    default: return provider == "apple" ? "name@icloud.com" : provider == "qq" ? "10001" : provider == "facebook" ? "atlas.fb" : "wxid_example"
     }
   }
   /// emails and phones a login card can be bound to
@@ -82,6 +82,7 @@ struct IdentityForm: View {
             HStack(spacing: 10) {
               providerPill("wechat", "微信")
               providerPill("qq", "QQ")
+              providerPill("facebook", "Facebook")
               providerPill("apple", "Apple")
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -95,6 +96,7 @@ struct IdentityForm: View {
         } header: { Text(fieldTitle) } footer: {
           if isLogin && provider == "apple" && !trimmed.isEmpty && !valid { Text("Apple ID 是邮箱或手机号。") }
           if isLogin && provider == "qq" && !trimmed.isEmpty && !valid { Text("QQ 号是 5 到 12 位数字，或填 QQ 邮箱。") }
+          if isLogin && provider == "facebook" && !trimmed.isEmpty && !valid { Text("填一下 Facebook 用户名、ID、邮箱或手机号。") }
         }
         if type == "phone" {
           Section {
@@ -154,7 +156,7 @@ struct IdentityForm: View {
     switch type {
     case "email": return "地址"
     case "phone": return "号码"
-    default: return provider == "apple" ? "Apple ID" : provider == "qq" ? "QQ 号" : "微信号"
+    default: return provider == "apple" ? "Apple ID" : provider == "qq" ? "QQ 号" : provider == "facebook" ? "Facebook 账号" : "微信号"
     }
   }
 
@@ -163,7 +165,7 @@ struct IdentityForm: View {
     return Button { withAnimation(Motion.snappy) { provider = p } } label: {
       HStack(spacing: 6) {
         LoginGlyph(provider: p, size: 15, filled: true)
-        Text(name).font(.system(size: 15, weight: .semibold))
+        Text(name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
       }
       .frame(maxWidth: .infinity).frame(height: 40)
       .foregroundStyle(on ? Color.white : Color.primary)
@@ -230,6 +232,11 @@ struct AccountForm: View {
   }
 
   var query: String { typed && nameFocused ? name.trimmingCharacters(in: .whitespaces) : "" }
+  /// the user's categories (其他 last); the account's own one is always there to pick
+  var pickerCats: [String] {
+    let l = store.index.allCategories
+    return l.contains(category) ? l : Array(l.dropLast()) + [category, OTHER_CAT]
+  }
   var presetHits: [Preset] {
     let q = query.lowercased()
     guard !q.isEmpty else { return [] }
@@ -261,7 +268,8 @@ struct AccountForm: View {
             }
           }.padding(.vertical, 4)
           TextField("账号名（可选）", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled()
-          Picker("分类", selection: $category) { ForEach(CATS, id: \.self) { Text($0).tag($0) } }
+          Picker("分类", selection: $category) { ForEach(pickerCats, id: \.self) { Text($0).tag($0) } }
+          NavigationLink { CategoriesView() } label: { Text("编辑分类…").foregroundStyle(Color.accentColor) }
         }
         if !presetHits.isEmpty || !storeHits.isEmpty {
           Section {
@@ -288,6 +296,7 @@ struct AccountForm: View {
         Section("备注") { TextField("两步验证、找回方式…", text: $notes, axis: .vertical).lineLimit(2...6) }
       }
       .animation(Motion.snappy, value: presetHits.count + storeHits.count)
+      .onChange(of: store.index.allCategories) { category = store.catFollow(category) }
       .onChange(of: name) { if nameFocused { typed = true } }
       .appStoreResults(for: query, into: $appResults)
       .confirmationDialog("更换图标", isPresented: $iconMenu, titleVisibility: .visible) {
@@ -347,14 +356,14 @@ struct AccountForm: View {
   }
   func pick(_ p: Preset) {
     typed = false; nameFocused = false
-    name = p.name; domain = p.domain; category = p.category
+    name = p.name; domain = p.domain; category = store.catOr(p.category)
     setIcon(nil)
   }
   func pick(_ a: AppStoreApp) {
     typed = false; nameFocused = false
     name = a.cleanName
     if !a.domain.isEmpty { domain = a.domain }
-    category = a.category
+    category = store.catOr(a.category)
     iconJob &+= 1; let job = iconJob
     withAnimation(Motion.snappy) { icon = nil; art = a.thumbURL.isEmpty ? nil : a.thumbURL }
     Task {
@@ -416,7 +425,7 @@ struct PickerSheet: View {
   @State private var photoItem: PhotosPickerItem? = nil
 
   var cats: [String] {
-    (store.customApps.isEmpty ? [] : ["我添加的"]) + ["常用"] + CATS.filter { c in Presets.all.contains { $0.category == c } }
+    (store.customApps.isEmpty ? [] : ["我添加的"]) + ["常用"] + store.index.allCategories.filter { c in Presets.all.contains { store.catOr($0.category) == c } }
   }
   var list: [Preset] {
     let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -425,7 +434,7 @@ struct PickerSheet: View {
     switch cat {
     case "我添加的": return store.customApps
     case "常用": return Array(Presets.popular.compactMap { n in Presets.all.first { $0.name == n } }.prefix(12))
-    default: return Presets.all.filter { $0.category == cat }
+    default: return Presets.all.filter { store.catOr($0.category) == cat }
     }
   }
   func key(_ p: Preset) -> String { p.name.lowercased() }
@@ -651,7 +660,7 @@ struct PickerSheet: View {
     let now = nowMS()
     let made: [Account] = picked.enumerated().map { e in
       let k = e.offset, p = e.element
-      return Account(name: p.name, domain: p.domain, category: p.category, identityIds: ids,
+      return Account(name: p.name, domain: p.domain, category: store.catOr(p.category), identityIds: ids,
               handle: (handles[key(p)] ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? nil : handles[key(p)]!.trimmingCharacters(in: .whitespaces),
               createdAt: now - Double(k), icon: p.icon)
     }

@@ -27,10 +27,11 @@ let SKINS: [(String, Skin)] = [
   ("#3a3a3c", Skin(name: "曜石", stops: [("#76767c", 0), ("#3a3a3c", 0.46), ("#0d0d10", 1)])),
 ]
 let COLORS = SKINS.map(\.0)
-/// default faces of login cards: WeChat green, QQ blue and Apple graphite (the user can pick any skin)
+/// default faces of login cards: WeChat green, QQ blue, Facebook blue and Apple graphite (the user can pick any skin)
 let LOGIN_SKINS: [(String, Skin)] = [
   ("#07c160", Skin(name: "微信绿", stops: [("#6be39b", 0), ("#07c160", 0.45), ("#03704f", 1)])),
   ("#12b7f5", Skin(name: "QQ 蓝", stops: [("#8fe3ff", 0), ("#12b7f5", 0.46), ("#0a6fb8", 1)])),
+  ("#1877f2", Skin(name: "Facebook 蓝", stops: [("#8ab8ff", 0), ("#1877f2", 0.46), ("#0b4fb0", 1)])),
   ("#1d1d1f", Skin(name: "石墨", stops: [("#b4b6bb", 0), ("#55575d", 0.36), ("#1d1d1f", 1)])),
 ]
 
@@ -375,7 +376,8 @@ struct IdentityGlyph: View {
   }
 }
 
-/// 微信: a plain two-bubble outline (not the official logo artwork). QQ: the letters. Apple: the SF Symbol.
+/// 微信: a plain two-bubble outline (not the official logo artwork). QQ: the letters. Facebook: its lowercase f.
+/// Apple: the SF Symbol.
 struct LoginGlyph: View {
   let provider: String
   var size: CGFloat
@@ -383,10 +385,40 @@ struct LoginGlyph: View {
   var body: some View {
     if provider == "qq" {
       Text("QQ").font(.system(size: size * 0.82, weight: .heavy, design: .rounded)).fixedSize()
+    } else if provider == "facebook" {
+      FacebookF().frame(width: size * 1.15, height: size * 1.15)
     } else {
       Image(systemName: provider == "apple" ? "apple.logo" : (filled ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right"))
         .font(.system(size: size, weight: provider == "apple" ? .semibold : .medium))
     }
+  }
+}
+
+/// Facebook's lowercase "f", filled: the same 24×24 path as the web icon (ICON.facebook in app.js) and Android FacebookGlyph.
+struct FacebookF: Shape {
+  func path(in rect: CGRect) -> Path {
+    let k = min(rect.width, rect.height) / 24
+    let ox = rect.midX - 12 * k, oy = rect.midY - 12 * k
+    func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * k, y: oy + y * k) }
+    var path = Path()
+    path.move(to: p(13.6, 21.5))
+    path.addLine(to: p(13.6, 13.4))
+    path.addLine(to: p(16.3, 13.4))
+    path.addLine(to: p(16.7, 10.2))
+    path.addLine(to: p(13.6, 10.2))
+    path.addLine(to: p(13.6, 8.2))
+    path.addCurve(to: p(15.2, 6.6), control1: p(13.6, 7.3), control2: p(13.9, 6.6))
+    path.addLine(to: p(16.9, 6.6))
+    path.addLine(to: p(16.9, 3.8))
+    path.addCurve(to: p(14.4, 3.7), control1: p(16.6, 3.8), control2: p(15.6, 3.7))
+    path.addCurve(to: p(10.3, 7.9), control1: p(11.9, 3.7), control2: p(10.3, 5.2))
+    path.addLine(to: p(10.3, 10.2))
+    path.addLine(to: p(7.5, 10.2))
+    path.addLine(to: p(7.5, 13.4))
+    path.addLine(to: p(10.3, 13.4))
+    path.addLine(to: p(10.3, 21.5))
+    path.closeSubpath()
+    return path
   }
 }
 
@@ -445,7 +477,7 @@ struct WalletCard: View {
   func footNote(_ i: Identity) -> String {
     if i.isLogin {
       if let v = store.via(i) { return "绑定 " + store.title(v) }
-      return i.notes.isEmpty ? (i.isApple ? "Apple ID" : i.isQQ ? "QQ 号" : "微信号") : i.notes
+      return i.notes.isEmpty ? (i.isApple ? "Apple ID" : i.isQQ ? "QQ 号" : i.isFacebook ? "Facebook" : "微信号") : i.notes
     }
     if i.isPhone {
       let c = carrier(i.value)

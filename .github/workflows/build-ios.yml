@@ -29,8 +29,8 @@ jobs:
           cp -R icons "$APP/icons"
           cp -R native/lproj/*.lproj "$APP/"
           for f in "$APP"/*.lproj/InfoPlist.strings; do plutil -convert binary1 "$f"; done
-          BUILD=35
-          sed -e "s/__VERSION__/3.6/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
+          BUILD=36
+          sed -e "s/__VERSION__/3.7/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
           xcrun actool Assets.xcassets --compile "$APP" --platform iphoneos --minimum-deployment-target 17.0 \
             --app-icon AppIcon --output-partial-info-plist build/partial.plist --target-device iphone
           /usr/libexec/PlistBuddy -c "Merge build/partial.plist" "$APP/Info.plist"
@@ -46,8 +46,8 @@ jobs:
       - name: Upload IPA to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.6
-          name: 账号仓库 v3.6（同步上游v2.6：仅移植iOS重复id去重容错修复；启动画面/Facebook登录/关系图/卡片背景/WebDAV/桌面小组件/液态玻璃等踩红线或大功能全部跳过）））
+          tag_name: v3.7
+          name: 账号仓库 v3.7（按用户要求加回Facebook登录卡(登录卡基线扩为微信/QQ/Facebook/Apple)与设置页分类管理(增删改排序+同步字段categories)；三端+网页全实现）））
           files: AccountVault-unsigned.ipa
           fail_on_unmatched_files: true
         env:

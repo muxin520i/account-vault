@@ -113,6 +113,7 @@ fun SettingsSheet(inTab: Boolean = false) {
     when (p) {
       "sync" -> SyncPage { page = "main" }
       "order" -> OrderPage { page = "main" }
+      "cats" -> CategoriesPage { page = "main" }
       else -> SettingsMain(inTab, go = { page = it })
     }
   }
@@ -153,6 +154,7 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
         }
         Divider()
         SettingRow(Icons.Outlined.SwapVert, "调整卡片顺序", chevron = true) { go("order") }
+        SettingRow(Icons.Outlined.Folder, "分类管理", chevron = true) { go("cats") }
       }
       FormGroup(footer = "备份是 JSON 文件，和网页版、iOS 版通用。") {
         SettingRow(Icons.Outlined.Upload, "导出备份") { exporter.launch("账号备份-${LocalDate.now()}.json") }

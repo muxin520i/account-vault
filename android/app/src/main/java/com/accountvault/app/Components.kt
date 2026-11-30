@@ -124,6 +124,7 @@ val COLORS = SKINS.map { it.first }
 val BRAND_SKINS: List<Pair<String, Skin>> = listOf(
   "#07c160" to Skin("微信绿", listOf("#6fe39b" to 0f, "#07c160" to 0.46f, "#03733a" to 1f)),
   "#12b7f5" to Skin("QQ 蓝", listOf("#8fe3ff" to 0f, "#12b7f5" to 0.46f, "#0a6fb8" to 1f)),
+  "#1877f2" to Skin("Facebook 蓝", listOf("#8ab8ff" to 0f, "#1877f2" to 0.46f, "#0b4fb0" to 1f)),
   "#1d1d1f" to Skin("石墨", listOf("#b9bcc2" to 0f, "#4a4b50" to 0.42f, "#121214" to 1f)),
 )
 
@@ -305,7 +306,7 @@ fun footNote(i: Identity): String {
   if (i.isLogin) {
     val v = Store.viaOf(i)
     if (v != null) return "绑定 " + Store.title(v)
-    return i.notes.ifEmpty { if (i.isApple) "Apple ID" else if (i.isQQ) "QQ 号" else "微信号" }
+    return i.notes.ifEmpty { if (i.isApple) "Apple ID" else if (i.isQQ) "QQ 号" else if (i.isFacebook) "Facebook" else "微信号" }
   }
   if (i.isPhone) {
     val c = carrier(i.value)
@@ -451,7 +452,19 @@ fun kindIcon(i: Identity): ImageVector = when {
 }
 
 @Composable
-fun LoginGlyph(i: Identity, size: Dp, color: Color = Color.White) = if (i.isApple) AppleGlyph(size, color) else if (i.isQQ) QQGlyph(size, color) else WeChatGlyph(size, color)
+fun LoginGlyph(i: Identity, size: Dp, color: Color = Color.White) = if (i.isApple) AppleGlyph(size, color) else if (i.isQQ) QQGlyph(size, color) else if (i.isFacebook) FacebookGlyph(size, color) else WeChatGlyph(size, color)
+
+/** Facebook's lowercase "f", filled: same 24×24 path as the web icon (ICON.facebook in app.js). */
+private val fbF = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+  "M13.6 21.5v-8.1h2.7l.4-3.2h-3.1V8.2c0-.9.3-1.6 1.6-1.6h1.7V3.8c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.3H7.5v3.2h2.8v8.1h3.3Z").toPath()
+
+@Composable
+fun FacebookGlyph(size: Dp, color: Color = Color.White) {
+  Canvas(Modifier.size(size)) {
+    val k = this.size.width / 24f
+    scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(fbF, color) }
+  }
+}
 
 /** Outlined QQ penguin silhouette: same 24×24 path as the web icon (ICON.qq in app.js), not the official artwork. */
 private val qqBody = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
