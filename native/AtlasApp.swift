@@ -38,7 +38,7 @@ struct RootView: View {
     .sensoryFeedback(.selection, trigger: tab)
     .onChange(of: store.theme) { _, t in ThemeFX.apply(t) }
     .sheet(item: Binding(get: { store.route }, set: { r in store.route = r })) { r in sheet(r) }
-    .overlay(alignment: .top) { ToastView() }
+    .overlay(alignment: .bottom) { ToastView() }
     .onAppear {
       // launch arguments used by the CI preview screenshots
       let d = UserDefaults.standard
@@ -139,9 +139,10 @@ struct ToastView: View {
       .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
       .bakedShadow(RoundedRectangle(cornerRadius: 24, style: .continuous), key: "toast", color: .black.opacity(0.25), radius: 20, y: 8)
       .padding(.horizontal, 14)
-      .transition(.move(edge: .top).combined(with: .opacity))
+      .padding(.bottom, 60) // 抬到 TabBar 上方
+      .transition(.move(edge: .bottom).combined(with: .opacity))
       .id(t.id)
-      .gesture(DragGesture().onEnded { v in if v.translation.height < -10 { withAnimation(Motion.snappy) { store.toast = nil } } })
+      .gesture(DragGesture().onEnded { v in if v.translation.height > 10 { withAnimation(Motion.snappy) { store.toast = nil } } })
       .sensoryFeedback(.success, trigger: t.id)
     }
   }

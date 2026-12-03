@@ -207,7 +207,7 @@ fun Shell(startTab: Int) {
       TabBar(tab, Modifier.align(Alignment.BottomCenter)) { t -> if (t != tab) { dir = if (t >= tab) 1 else -1; tab = t; hap(TICK) } }
     }
     Sheets()
-    ToastView(Modifier.align(Alignment.TopCenter))
+    ToastView(Modifier.align(Alignment.BottomCenter))
   }
 }
 
@@ -324,15 +324,15 @@ fun ToastView(modifier: Modifier) {
   val t = Store.toast
   val hap = haptics()
   LaunchedEffect(t?.id) { if (t != null) hap(CONFIRM) }
-  AnimatedVisibility(t != null, modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 14.dp, vertical = 6.dp),
-    enter = slideInVertically(calm()) { -it } + fadeIn(), exit = slideOutVertically(calm()) { -it } + fadeOut()) {
+  AnimatedVisibility(t != null, modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 62.dp),
+    enter = slideInVertically(calm()) { it } + fadeIn(), exit = slideOutVertically(calm()) { it } + fadeOut()) {
     val last = remember { mutableStateOf(t) }
     if (t != null) last.value = t
     val cur = last.value ?: return@AnimatedVisibility
     Row(
       Modifier.fillMaxWidth().shadow(20.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
         .background(if (pal.dark) hex("#2c2c2e") else Color.White).padding(horizontal = 14.dp, vertical = 11.dp)
-        .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -10) Store.toast = null } },
+        .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 10) Store.toast = null } },
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Image(painterResource(R.mipmap.ic_launcher_flat), null, Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)))
