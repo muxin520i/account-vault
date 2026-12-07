@@ -167,7 +167,7 @@ fun AtlasRoot(startTab: Int) {
 
 @Composable
 fun Shell(startTab: Int) {
-  var tab by remember { mutableIntStateOf(startTab.coerceIn(0, 2)) }
+  var tab by remember { mutableIntStateOf(startTab.coerceIn(0, 3)) }
   var dir by remember { mutableIntStateOf(1) }
   val hap = haptics()
   val sheetUp = Store.routes.isNotEmpty()
@@ -191,7 +191,7 @@ fun Shell(startTab: Int) {
     Box(Modifier.fillMaxSize().graphicsLayer { scaleX = backScale; scaleY = backScale }.clip(RoundedCornerShape(if (sheetUp) 28.dp else 0.dp))) {
       Glow()
       // the page you switch to slides in a little from the side you came from
-      for (k in 0..2) {
+      for (k in 0..3) {
         if (k == tab) key(k) {
           val enter = remember { Animatable(0f) }
           LaunchedEffect(Unit) { enter.animateTo(1f, calm(380f)) }
@@ -200,7 +200,7 @@ fun Shell(startTab: Int) {
             alpha = 0.35f + 0.65f * enter.value
             translationX = (1 - enter.value) * dir * with(d) { 28.dp.toPx() }
           }) {
-            when (k) { 0 -> WalletScreen(); 1 -> SitesScreen(); else -> SettingsSheet(inTab = true) }
+            when (k) { 0 -> WalletScreen(); 1 -> SitesScreen(); 2 -> MapScreen(); else -> SettingsSheet(inTab = true) }
           }
         }
       }
@@ -224,7 +224,7 @@ fun Glow() {
 
 @Composable
 fun TabBar(tab: Int, modifier: Modifier, onTab: (Int) -> Unit) {
-  val items = listOf(Triple("首页", Icons.Filled.ViewCarousel, 0), Triple("全部账号", Icons.Filled.Apps, 1), Triple("设置", Icons.Filled.Settings, 2))
+  val items = listOf(Triple("首页", Icons.Filled.ViewCarousel, 0), Triple("全部账号", Icons.Filled.Apps, 1), Triple("关系图", Icons.Filled.AccountTree, 2), Triple("设置", Icons.Filled.Settings, 3))
   Box(modifier.fillMaxWidth().background(if (pal.dark) Color(0xE6121212) else Color(0xE6F9F9F9))) {
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(pal.stroke))
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(56.dp)) {

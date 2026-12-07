@@ -68,6 +68,49 @@ fun providerName(p: String?) = when (p) { "apple" -> "Apple 账户"; "qq" -> "QQ
 fun providerColor(p: String?) = when (p) { "apple" -> "#1d1d1f"; "qq" -> "#12b7f5"; "facebook" -> "#1877f2"; else -> "#07c160" }
 val LOGIN_PROVIDERS = listOf("wechat", "qq", "facebook", "apple")
 
+// MARK: identity keys — two identities that are the same thing share a key (关系图 nodes, mirrors app.js / Model.swift)
+
+fun normEmail(v: String) = v.trim().lowercase()
+/** A Facebook value that is a phone number or numeric ID (digits, spaces, + - ( )). */
+fun digitsy(v: String): Boolean { val t = v.trim(); return t.isNotEmpty() && t.any { it.isDigit() } && t.all { it.isDigit() || it in " +-()" } }
+fun normPhone(v: String): String {
+  var d = v.filter { it in '0'..'9' }
+  if (d.startsWith("0086")) d = d.drop(4) else if (d.startsWith("86") && d.length == 13) d = d.drop(2)
+  return d
+}
+/** The key two identities share when they are the same thing; null = never merged. */
+fun idKey(type: String, provider: String?, value: String): String? {
+  val v = value.trim()
+  if (v.isEmpty()) return null
+  return when (type) {
+    "email" -> "e:" + normEmail(v)
+    "phone" -> normPhone(v).takeIf { it.isNotEmpty() }?.let { "p:$it" }
+    "login" -> when (provider) {
+      "apple" -> null
+      "qq" -> "q:" + (if (v.contains('@')) normEmail(v) else v.filter { it in '0'..'9' })
+      "facebook" -> "f:" + (if (v.contains('@')) normEmail(v) else if (digitsy(v)) normPhone(v) else v.lowercase())
+      else -> "w:" + v.lowercase()
+    }
+    else -> null
+  }
+}
+fun idKey(i: Identity) = idKey(i.type, i.provider, i.value)
+
+/** A 微信 / QQ card's binding without the full number: 尾号 1234, or ab•••@qq.com */
+fun bindTag(v: Identity): String {
+  if (v.type == "phone") { val d = v.value.filter { it.isDigit() }; return if (d.length >= 4) "尾号 " + d.takeLast(4) else "" }
+  val parts = v.value.split("@", limit = 2)
+  return parts[0].take(2) + "•••" + (if (parts.size > 1) "@" + parts[1] else "")
+}
+/** 关系图 / picker tag of every binding: the first one, then "+1" for each more */
+fun bindTags(binds: List<Identity>): String {
+  val first = binds.firstOrNull()?.let { bindTag(it) }.orEmpty()
+  if (first.isEmpty()) return ""
+  return if (binds.size > 1) first + " +" + (binds.size - 1) else first
+}
+/** The login cards' group name: 微信 / QQ, or 社交账号 once there is a Facebook card (mirrors app.js lgGroup). */
+fun loginGroupName(d: AtlasData) = if (d.identities.any { it.isFacebook }) "社交账号" else "微信 / QQ"
+
 /** 微信号: at least one char. QQ: a 5–12 digit number or an email. Apple ID: an email, or a phone number with >= 5 digits. */
 fun validLogin(provider: String?, value: String): Boolean {
   val v = value.trim()
@@ -238,14 +281,28 @@ fun presetMatch(name: String, domain: String, byName: Boolean): Preset? {
   return Presets.all.filter { d.endsWith("." + it.domain) && n.contains(norm(it.name)) }.maxByOrNull { it.domain.length }
 }
 
+/** ITU country calling codes of two digits (1 and 7 are the one-digit ones; every other code has three digits) */
+private val twoDigitCC = setOf("20","27","30","31","32","33","34","36","39","40","41","43","44","45","46","47","48","49","51","52","53","54","55","56","57","58","60","61","62","63","64","65","66","81","82","84","86","90","91","92","93","94","95","98")
+/** the calling code at the start of the digits after "+" / "00" */
+fun callingCode(d: String): String {
+  val f = d.firstOrNull() ?: return ""
+  if (f == '1' || f == '7') return f.toString()
+  return if (d.take(2) in twoDigitCC) d.take(2) else d.take(3)
+}
+
+/** Mainland China carrier from the number prefix. A number written with "+" / "00" and a code other than 86 is
+ *  never looked up in the mainland table ("+1 310 555 1234" is "+1", not 中国联通). */
 fun carrier(v: String): String {
-  var d = v.filter { it.isDigit() }
-  if (d.startsWith("0086")) d = d.drop(4) else if (d.startsWith("86") && d.length == 13) d = d.drop(2)
-  if (d.length != 11 || !d.startsWith("1")) {
-    val t = v.trim()
-    if (t.startsWith("+")) { val cc = t.drop(1).takeWhile { it.isDigit() }.take(3); if (cc.isNotEmpty() && cc != "86") return "+$cc" }
-    return ""
-  }
+  val t = v.trim()
+  var d = t.filter { it in '0'..'9' }
+  if (t.startsWith("+") || t.startsWith("00")) {
+    if (t.startsWith("00")) d = d.drop(2)
+    val cc = callingCode(d)
+    if (cc.isEmpty()) return ""
+    if (cc != "86") return "+$cc"
+    d = d.drop(2)
+  } else if (d.startsWith("86") && d.length == 13) d = d.drop(2)
+  if (d.length != 11 || !d.startsWith("1")) return ""
   val p3 = d.take(3); val p4 = d.take(4)
   val mobile = setOf("134","135","136","137","138","139","147","148","150","151","152","157","158","159","172","178","182","183","184","187","188","195","197","198")
   val unicom = setOf("130","131","132","145","146","155","156","166","167","171","175","176","185","186","196")

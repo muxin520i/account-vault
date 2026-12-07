@@ -164,9 +164,22 @@
     const d = deck(); ui.active = focusId ? Math.max(0, d.findIndex(i => i.id === focusId)) : 0;
   }
   // mainland China carrier from the number prefix
+  // ITU country calling codes of two digits (1 and 7 are the one-digit ones; every other code has three digits)
+  const TWO_CC = new Set(['20','27','30','31','32','33','34','36','39','40','41','43','44','45','46','47','48','49','51','52','53','54','55','56','57','58','60','61','62','63','64','65','66','81','82','84','86','90','91','92','93','94','95','98']);
+  const callingCode = d => !d ? '' : (d[0] === '1' || d[0] === '7') ? d[0] : (TWO_CC.has(d.slice(0, 2)) ? d.slice(0, 2) : d.slice(0, 3));
+  // Mainland China carrier from the number prefix. A number written with "+" / "00" and a code other than 86 is
+  // never looked up in the mainland table ("+1 310 555 1234" is "+1", not 中国联通).
   function carrier(v) {
-    const d = v.replace(/\D/g, '').replace(/^0086|^86(?=1\d{10}$)/, '');
-    if (!/^1\d{10}$/.test(d)) { const m = v.trim().match(/^\+(\d{1,3})/); return m && m[1] !== '86' ? `+${m[1]}` : ''; }
+    const t = String(v || '').trim();
+    let d = t.replace(/\D/g, '');
+    if (t.startsWith('+') || t.startsWith('00')) {
+      if (t.startsWith('00')) d = d.slice(2);
+      const cc = callingCode(d);
+      if (!cc) return '';
+      if (cc !== '86') return `+${cc}`;
+      d = d.slice(2);
+    } else if (d.startsWith('86') && d.length === 13) d = d.slice(2);
+    if (!/^1\d{10}$/.test(d)) return '';
     const p3 = d.slice(0, 3), p4 = d.slice(0, 4);
     if (/^(13[4-9]|147|148|15[0-27-9]|172|178|18[2-478]|195|197|198)$/.test(p3) && p4 !== '1349') return '中国移动';
     if (/^(13[0-2]|145|146|15[56]|16[67]|17[156]|18[56]|196)$/.test(p3)) return '中国联通';
@@ -184,6 +197,36 @@
   // the email / phone a login card is bound to; a dangling or odd reference counts as none
   const viaOf = i => { if (i.type !== 'login' || !i.via) return null; const v = idById(i.via); return v && (v.type === 'email' || v.type === 'phone') ? v : null; };
   const boundTo = id => state.identities.filter(i => i.type === 'login' && i.via === id && viaOf(i));
+
+  // ---------- identity keys (关系图 nodes; mirrors Model.kt / Model.swift) ----------
+  const normEmail = v => String(v || '').trim().toLowerCase();
+  const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('0086')) d = d.slice(4); else if (d.startsWith('86') && d.length === 13) d = d.slice(2); return d; };
+  const digitsy = v => { const t = String(v || '').trim(); return !!t && /\d/.test(t) && /^[\d\s+\-()]+$/.test(t); };
+  // the key two identities share when they are the same thing; null = never merged
+  function idKey(i) {
+    const v = String(i.value || '').trim(); if (!v) return null;
+    if (i.type === 'email') return 'e:' + normEmail(v);
+    if (i.type === 'phone') { const d = normPhone(v); return d ? 'p:' + d : null; }
+    if (i.type === 'login' && i.provider !== 'apple') {
+      if (i.provider === 'qq') return 'q:' + (v.includes('@') ? normEmail(v) : v.replace(/\D/g, ''));
+      if (i.provider === 'facebook') return 'f:' + (v.includes('@') ? normEmail(v) : digitsy(v) ? normPhone(v) : v.toLowerCase());
+      return 'w:' + v.toLowerCase();
+    }
+    return null;
+  }
+  // the login cards' group name: 微信 / QQ, or 社交账号 once there is a Facebook card
+  const lgGroup = () => state.identities.some(i => i.type === 'login' && i.provider === 'facebook') ? '社交账号' : '微信 / QQ';
+  // a 微信 / QQ card's binding, shown without the full number: 尾号 1234, or ab•••@qq.com; "+1" for each more
+  const tagOf = v => { if (v.type === 'phone') { const d = String(v.value || '').replace(/\D/g, ''); return d.length >= 4 ? '尾号 ' + d.slice(-4) : ''; } const [u, dm = ''] = String(v.value || '').split('@'); return u.slice(0, 2) + '•••' + (dm ? '@' + dm : ''); };
+  // the email / phone cards bound to this 微信 / QQ card (the map shows them as a tag on its node)
+  const bindsOf = i => i.type !== 'login' ? [] : [viaOf(i)].filter(Boolean);
+  function bindTag(i) {
+    const b = bindsOf(i); if (!b.length) return '';
+    const t = tagOf(b[0]); return t && b.length > 1 ? `${t} +${b.length - 1}` : t;
+  }
+  // the card's title: its label, else what it shows
+  const ttl = i => i.label ? i.label : (i.type === 'login' ? LOGIN[provOf(i)].name : display(i));
+  const ic = i => i.color;
 
   function display(i) {
     const v = i.value;
@@ -563,7 +606,7 @@
   }
 
   // ---------- tabs ----------
-  const TABS = ['home', 'sites'];
+  const TABS = ['home', 'sites', 'graph'];
   function setTab(tab) {
     if (tab === ui.tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const from = TABS.indexOf(ui.tab); ui.tab = tab;
@@ -572,9 +615,10 @@
     th.style.transform = `translateY(${idx * 54}px)`;
     if (!calm()) th.animate([{ scale: '1 1' }, { scale: `${1 + .16 * Math.abs(idx - from)} 1.14`, offset: .35 }, { scale: '.97 .96', offset: .7 }, { scale: '1 1' }], { duration: 620, easing: 'cubic-bezier(.32,.72,0,1)' });
     $$('.view').forEach(v => { const on = v.dataset.view === tab; v.classList.toggle('active', on); v.classList.toggle('from-r', on && idx > from); v.classList.toggle('from-l', on && idx < from); });
-    $('#topTitle').textContent = { home: '账号', sites: '网站与 App' }[tab];
+    $('#topTitle').textContent = { home: '账号', sites: '网站与 App', graph: '关系图' }[tab];
     scrollTo(0, 0);
     // first paint of the tab change goes out before the map is (re)built, so the two never share a frame
+    if (tab === 'graph') requestAnimationFrame(() => { if (ui.tab === 'graph') Graph.start(); }); else Graph.stop();
     if (tab === 'home') { if (geo) geo.ok = false; if (!rafCF) rafCF = requestAnimationFrame(coverflow); if (gridStale) { gridStale = false; renderGrid(); } }
   }
 
@@ -1366,14 +1410,192 @@
     if (rafTop) return;
     rafTop = requestAnimationFrame(() => { rafTop = 0; const on = scrollY > 30; if (on !== topOn) top.classList.toggle('scrolled', topOn = on); });
   }, { passive: true });
-  addEventListener('resize', () => { if (geo) geo.ok = false; if (!rafCF) rafCF = requestAnimationFrame(coverflow); });
+  addEventListener('resize', () => { Graph.resize(); if (geo) geo.ok = false; if (!rafCF) rafCF = requestAnimationFrame(coverflow); });
 
+
+  // ---------- relationship map (关系图) ----------
+  const Graph = (() => {
+    let sel = null, zoom = false, running = false, drawn = false, built = '', pre = 0, members = new Map(), lay = null, geo = null, raf = 0, tap = null, pend = 0;
+    // the same geometry as the iOS / Android map (MapView.swift, MapScreen.kt): cards stacked from the top in
+    // their groups (邮箱, 手机号, 微信 / QQ) with a label above each, app tiles stacked on the right, threads between
+    const CARD = 64, CGAP = 12, APP = 46, AGAP = 8, GROUP = 30, TOP = 22, IN = 16, DBL = 320;
+    // one node per distinct email / phone (and 微信 / QQ): duplicates that weren't merged share it
+    const nodeAccs = ids => state.accounts.filter(a => a.identityIds.some(x => ids.includes(x))).sort((a, b) => zh(a.name, b.name));
+    function layout() {
+      const TR = t => KINDS.indexOf(t);
+      // a stable sort keeps the order within a group the way the wallet has it
+      const all = state.identities.filter(i => TR(i.type) >= 0).map((i, k) => [i, k]).sort((p, q) => TR(p[0].type) - TR(q[0].type) || p[1] - q[1]).map(x => x[0]);
+      const byKey = new Map(), ids = [], at = new Map();
+      for (const i of all) { const k = idKey(i) || i.id; if (!byKey.has(k)) { byKey.set(k, [i]); ids.push(i); } else byKey.get(k).push(i); }
+      members = new Map(ids.map(i => [i.id, byKey.get(idKey(i) || i.id).map(x => x.id)]));
+      ids.forEach((i, k) => members.get(i.id).forEach(x => at.set(x, k)));
+      const idx = id => at.has(id) ? at.get(id) : -1;
+      const first = a => { const ks = a.identityIds.map(idx).filter(k => k >= 0); return ks.length ? Math.min(...ks) : 1e3; };
+      // apps follow the first card they belong to, so threads cross as little as possible
+      const apps = state.accounts.slice().sort((a, b) => first(a) - first(b) || zh(a.name, b.name));
+      const ay = {}; apps.forEach((a, k) => ay[a.id] = TOP + k * (APP + AGAP));
+      let gaps = 0; const brk = new Set();
+      const pos = ids.map((i, k) => { if (k && i.type !== ids[k - 1].type) { gaps += GROUP; brk.add(k); } return { i, ids: members.get(i.id), y: TOP + k * (CARD + CGAP) + gaps }; });
+      const H = Math.max(pos.length ? pos[pos.length - 1].y + CARD : 0, apps.length ? ay[apps[apps.length - 1].id] + APP : 0, 120) + 10;
+      return { apps, ay, pos, H, brk };
+    }
+    // a card picked with one tap: its Apps move together into the right column next to it (as close to the
+    // card's height as the column allows), the rest keep their order around them. Same rule as MapLayout.arrange
+    // (iOS) and MapModel.arrange (Android).
+    function arrange(apps, linked, cy) {
+      const on = apps.filter(a => linked.has(a.id)), off = apps.filter(a => !linked.has(a.id)), k = on.length, P = APP + AGAP;
+      const s = Math.max(0, Math.min(apps.length - k, Math.round((cy - TOP - (k * P - AGAP) / 2) / P)));
+      return [...off.slice(0, s), ...on, ...off.slice(s)];
+    }
+    const kindName = t => t === 'phone' ? '手机号' : t === 'login' ? lgGroup() : '邮箱';
+    function render() {
+      const box = $('#mapBox'); if (!box) return;
+      const n = state.accounts.length, multi = state.accounts.filter(a => a.identityIds.length > 1).length;
+      $('#graphSummary').textContent = n ? `${state.identities.length} 个身份，${n} 个网站与 App` + (multi ? `，${multi} 个绑了不止一个` : '') : '';
+      if (!state.identities.length || !n) { sel = null; zoom = false; lay = null; box.classList.remove('focus', 'zoom'); box.style.height = ''; box.innerHTML = `<div class="empty"><h3>还没有可以连线的</h3><p>添加一个邮箱或手机号，再给它记几个网站，这里就会连起来。</p><button class="btn-filled" data-new="${state.identities.length ? 'account' : 'identity'}">${state.identities.length ? '添加网站或 App' : '添加邮箱或手机号'}</button></div>`; return; }
+      lay = layout(); const { apps, ay, pos, brk } = lay;
+      // the focus never outlives its node: a delete (from this map's detail sheet or anywhere else) used to keep
+      // it on the gone id, so every card and thread stayed dimmed until a reload. A duplicate moves to its node.
+      // An App focus ('a:<id>') goes when its App does.
+      if (sel?.startsWith('a:')) { if (!state.accounts.some(a => 'a:' + a.id === sel)) sel = null; }
+      else if (sel && !members.has(sel)) sel = [...members].find(([, g]) => g.includes(sel))?.[0] || null;
+      if (!sel || sel.startsWith('a:')) zoom = false;
+      const W = box.clientWidth || 360, L = Math.round(Math.min(160, W * .42)), AW = Math.round(Math.min(W * .4, 280)), R = W - IN - AW;
+      geo = { L, R };
+      const paths = [];
+      for (const p of pos) for (const a of nodeAccs(p.ids)) paths.push(`<path data-i="${p.i.id}" data-a="${a.id}" style="--c:${ic(p.i)}"/>`);
+      box.innerHTML = `<svg class="threads" viewBox="0 0 ${W} ${lay.H}" style="width:${W}px;height:${lay.H}px" aria-hidden="true">${paths.join('')}</svg>
+        ${pos.map((p, k) => (k === 0 || brk.has(k)) ? `<span class="mgroup" data-g="${p.i.id}" data-t="${p.i.type}" style="top:${k ? p.y - 22 : 0}px">${kindName(p.i.type)}</span>` : '').join('')}
+        <button class="mback" data-map-back aria-label="返回完整关系图"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>关闭</button>
+        ${pos.map(p => { const c = nodeAccs(p.ids).length, ap = p.ids.some(x => idById(x)?.apple === true), bt = p.i.type === 'login' ? bindTag(p.i) : '';
+          // bindings (微信 → 手机号) are not threads: a small tag on the node says which number, the detail says the rest
+          return `<button class="mcard${p.i.type === 'phone' ? ' sim' : ''}" data-map-identity="${p.i.id}" style="top:${p.y}px;left:${IN}px;width:${L}px;--c:${ic(p.i)};--g:${skin(ic(p.i))}"><span class="mk">${idGlyph(p.i)}<b>${c}</b>${ap ? `<em class="mtag apple" aria-label="Apple ID">${ICON.apple}</em>` : ''}${bt ? `<em class="mtag">${esc(bt)}</em>` : ''}</span><span class="mv">${esc(ttl(p.i))}</span>${p.i.label ? `<span class="ms">${esc(display(p.i))}</span>` : ''}</button>`; }).join('')}
+        ${apps.map(a => `<button class="mapp ${a.identityIds.length ? '' : 'loose'}" data-map-app="${a.id}" style="top:${ay[a.id]}px;left:${R}px;width:${AW}px">${favIcon(a)}<span class="mn">${esc(a.name)}${handle(a)}</span></button>`).join('')}`;
+      // every node remembers where it is drawn (_y) so a reorder can glide it from there
+      $$('.mcard,.mapp,.mgroup', box).forEach(e => e._y = parseFloat(e.style.top));
+      const card = new Map($$('.mcard', box).map(e => [e.dataset.mapIdentity, e])), tile = new Map($$('.mapp', box).map(e => [e.dataset.mapApp, e]));
+      $$('.threads path', box).forEach(p => { p._c = card.get(p.dataset.i); p._t = tile.get(p.dataset.a); });
+      built = dataVer + ':' + W;
+      apply(false); if (running) draw();
+    }
+    // lengths are measured once per path (geometry only) and cached for revisits
+    function draw() {
+      if (drawn) return; drawn = true;
+      // wait two frames so the tab is actually visible (content-visibility) before the threads start drawing
+      const ps = $$('#mapBox .threads path');
+      ps.forEach(p => { const len = p._len || (p._len = Math.ceil(p.getTotalLength()) + 2); p.style.strokeDasharray = `${len}px ${len}px`; p.style.strokeDashoffset = `${len}px`; });   // hidden until the draw starts, no flash
+      requestAnimationFrame(() => requestAnimationFrame(() => { ps.forEach((p, k) => { const len = p._len; p.style.strokeDasharray = p.style.strokeDashoffset = ''; if (!running) return; p.animate([{ strokeDasharray: `${len}px ${len}px`, strokeDashoffset: `${len}px` }, { strokeDasharray: `${len}px ${len}px`, strokeDashoffset: '0px' }], { duration: 700, delay: 60 + Math.min(k, 20) * 18, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'backwards' }); }); }));
+    }
+    // a thread from the card's right edge to the tile's left edge, wherever both are drawn right now
+    function thread(p) {
+      if (!p._c || !p._t) return;
+      const y1 = p._c._y + CARD / 2, y2 = p._t._y + APP / 2, x1 = IN + geo.L, mx = (x1 + geo.R) / 2;
+      p.setAttribute('d', `M${x1} ${y1.toFixed(1)}C${mx} ${y1.toFixed(1)} ${mx} ${y2.toFixed(1)} ${geo.R} ${y2.toFixed(1)}`);
+      p._len = 0;   // measured again on the next draw-in
+    }
+    // where every node goes for the current focus: one tap on a card pulls its Apps next to it, a double tap
+    // (zoom) shows only that card and its Apps, from the top
+    function targets() {
+      const { apps, ay, pos, H } = lay, y = new Map(), gone = new Set();
+      pos.forEach(p => y.set(p.i.id, p.y)); apps.forEach(a => y.set('a:' + a.id, ay[a.id]));
+      const p0 = sel && !sel.startsWith('a:') ? pos.find(p => p.i.id === sel) : null;
+      if (!p0) return { y, gone, H, labels: null };
+      const linked = new Set(nodeAccs(p0.ids).map(a => a.id));
+      if (!zoom) {
+        arrange(apps, linked, p0.y + CARD / 2).forEach((a, k) => y.set('a:' + a.id, TOP + k * (APP + AGAP)));
+        return { y, gone, H, labels: null };
+      }
+      pos.forEach(p => { if (p !== p0) gone.add(p.i.id); });
+      y.set(p0.i.id, TOP);
+      let k = 0; apps.forEach(a => { if (linked.has(a.id)) y.set('a:' + a.id, TOP + k++ * (APP + AGAP)); else gone.add('a:' + a.id); });
+      return { y, gone, H: Math.max(TOP + CARD, TOP + k * (APP + AGAP) - AGAP, 120) + 10, labels: p0.i.type };
+    }
+    // one focus at a time: a card (its node id) or an App ('a:<id>'). The focused node is .on (scaled), the
+    // nodes it is threaded to are .lit (full opacity), everything else dims. Nodes glide to their new rows and
+    // the threads follow them frame by frame (an SVG path's d can't be a CSS transition in Safari).
+    function apply(anim = true) {
+      const box = $('#mapBox'); if (!box || !lay) return;
+      box.classList.toggle('focus', !!sel); box.classList.toggle('zoom', zoom);
+      const app = sel?.startsWith('a:') ? sel.slice(2) : null, acc = app && state.accounts.find(a => a.id === app);
+      const linked = new Set(app ? [] : sel ? nodeAccs(members.get(sel) || [sel]).map(a => a.id) : []);
+      const cards = new Set(acc ? [...members].filter(([, g]) => acc.identityIds.some(x => g.includes(x))).map(([n]) => n) : []);
+      const ps = $$('.threads path', box);
+      ps.forEach(p => p.classList.toggle('on', app ? p.dataset.a === app : p.dataset.i === sel));
+      $$('.mcard', box).forEach(c => { c.classList.toggle('on', c.dataset.mapIdentity === sel); c.classList.toggle('lit', cards.has(c.dataset.mapIdentity)); });
+      $$('.mapp', box).forEach(c => { c.classList.toggle('on', c.dataset.mapApp === app); c.classList.toggle('lit', linked.has(c.dataset.mapApp)); });
+      const t = targets(), moves = [];
+      const key = e => e.dataset.mapIdentity || (e.dataset.mapApp ? 'a:' + e.dataset.mapApp : null);
+      // hidden nodes fade where they are, then leave the layout (display:none) so the page doesn't keep their height
+      const hide = (e, off) => {
+        if (off) { e.classList.add('gone'); clearTimeout(e._h); e._h = setTimeout(() => { if (e.classList.contains('gone')) e.style.display = 'none'; }, anim && !calm() ? 320 : 0); }
+        else if (e.classList.contains('gone') || e.style.display) { clearTimeout(e._h); e.style.display = ''; if (anim) void e.offsetWidth; e.classList.remove('gone'); }
+      };
+      $$('.mcard,.mapp', box).forEach(e => { const k = key(e), off = t.gone.has(k); hide(e, off); if (!off && t.y.get(k) !== e._y) moves.push([e, e._y, t.y.get(k)]); });
+      $$('.mgroup', box).forEach(e => {
+        const off = t.labels ? e.dataset.t !== t.labels : false; hide(e, off);
+        const to = t.labels ? 0 : (e.dataset.g === lay.pos[0].i.id ? 0 : lay.pos.find(p => p.i.id === e.dataset.g).y - 22);
+        if (!off && to !== e._y) moves.push([e, e._y, to]);
+      });
+      ps.forEach(p => p.classList.toggle('gone', !!(p._c && p._t) && (t.gone.has(p.dataset.i) || t.gone.has('a:' + p.dataset.a))));
+      const svg = $('.threads', box), H = t.H;
+      const size = () => { box.style.height = H + 'px'; svg.setAttribute('viewBox', `0 0 ${box.clientWidth || 360} ${H}`); svg.style.height = H + 'px'; };
+      cancelAnimationFrame(raf);
+      const set = f => { moves.forEach(([e, a, b]) => { e._y = a + (b - a) * f; e.style.top = e._y.toFixed(1) + 'px'; }); ps.forEach(thread); };
+      if (!anim || calm() || !moves.length) { set(1); size(); return; }
+      // the box grows at once and shrinks at the end, so nothing gliding is ever cut off
+      const grow = H > parseFloat(box.style.height || 0); if (grow) size();
+      const t0 = performance.now(), D = 380, ease = x => 1 - Math.pow(1 - x, 4);
+      const step = now => { const x = Math.min(1, (now - t0) / D); set(ease(x)); if (x < 1) raf = requestAnimationFrame(step); else if (!grow) size(); };
+      raf = requestAnimationFrame(step);
+      // the zoomed view starts at the top of the map: bring it into view if the page is scrolled past it
+      if (zoom) { const r = box.getBoundingClientRect(); if (r.top < 60) scrollBy({ top: r.top - 90, behavior: calm() ? 'auto' : 'smooth' }); }
+    }
+    document.addEventListener('click', e => {
+      if (ui.tab !== 'graph' || e.target.closest('.sheet,.menu,#tabbar,.top')) return;
+      const now = performance.now();
+      if (e.target.closest('[data-map-back]')) { clearTimeout(pend); tap = null; zoom = false; apply(); return; }
+      const c = e.target.closest('[data-map-identity]');
+      if (c) {
+        // one tap acts at once (pick / unpick); a second tap on the same card within DBL upgrades it to the zoomed view
+        const id = c.dataset.mapIdentity, dbl = tap?.id === id && now - tap.t < DBL;
+        tap = dbl ? null : { id, t: now }; clearTimeout(pend);
+        // zoomed in: a double tap goes back, a single tap opens the card (after DBL, so a double tap can still cancel it)
+        if (zoom) { if (dbl) { zoom = false; apply(); } else pend = setTimeout(() => { if (zoom && sel === id) showIdentity(id); }, DBL); return; }
+        if (dbl) { sel = id; zoom = true; } else sel = sel === id ? null : id;
+        apply(); return;
+      }
+      // an App tile: in the zoomed view it opens; otherwise the first tap focuses it, a second tap on the focused one opens it
+      const m = e.target.closest('[data-map-app]');
+      if (m) { const id = m.dataset.mapApp; tap = null; if (zoom || sel === 'a:' + id) showAccount(id); else { sel = 'a:' + id; apply(); } return; }
+      // empty space: out of the zoomed view first, then off the picked card
+      tap = null; clearTimeout(pend);
+      if (zoom) { zoom = false; apply(); } else if (sel) { sel = null; apply(); }
+    });
+    let rz;
+    return {
+      // coming back to an unchanged map reuses its DOM and only replays the thread draw-in
+      start() {
+        running = true; drawn = false; sel = null; zoom = false; tap = null;
+        const box = $('#mapBox');
+        if (box && built && built === dataVer + ':' + (box.clientWidth || 360)) { apply(false); draw(); } else render();
+      },
+      stop() { running = false; clearTimeout(pend); },
+      // build the map while the browser is idle and the tab is hidden, so the first visit only plays the draw-in
+      prebuild() {
+        clearTimeout(pre); const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
+        pre = setTimeout(() => idle(() => { const box = $('#mapBox'); if (!running && box && built !== dataVer + ':' + (box.clientWidth || 360)) render(); }, { timeout: 2000 }), 400);
+      },
+      rebuild() { if (running) render(); },
+      resize() { if (running) { clearTimeout(rz); rz = setTimeout(render, 120); } },
+    };
+  })();
 
   // ---------- end-to-end encrypted sync (Gitee or GitHub private gist) ----------
   const Sync = (() => {
     const CONF = 'atlas.sync', FILE = 'atlas.enc.json', DESC = '账号仓库 · 加密数据（只有同步密码能解开）';
     const enc = new TextEncoder(), dec = new TextDecoder();
-    const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+    // chunked: spreading a large buffer into fromCharCode overflows the call stack
+    const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000)); return btoa(s); };
     const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
     let conf = (() => { try { return JSON.parse(localStorage.getItem(CONF)); } catch { return null; } })();
     let key = null, timer = null, busy = false, again = false;

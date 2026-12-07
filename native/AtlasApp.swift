@@ -32,7 +32,8 @@ struct RootView: View {
     TabView(selection: Binding(get: { tab }, set: { t in dir = t >= tab ? 1 : -1; tab = t })) {
       WalletView().tabEnter(0, tab: tab, dir: dir).tag(0).tabItem { Label("首页", systemImage: "rectangle.stack.fill") }
       SitesView().tabEnter(1, tab: tab, dir: dir).tag(1).tabItem { Label("全部账号", systemImage: "square.grid.2x2.fill") }
-      SettingsSheet(inTab: true).tabEnter(2, tab: tab, dir: dir).tag(2).tabItem { Label("设置", systemImage: "gearshape.fill") }
+      MapView().tabEnter(2, tab: tab, dir: dir).tag(2).tabItem { Label("关系图", systemImage: "point.3.connected.trianglepath.dotted") }
+      SettingsSheet(inTab: true).tabEnter(3, tab: tab, dir: dir).tag(3).tabItem { Label("设置", systemImage: "gearshape.fill") }
     }
     .environment(\.selectedTab, tab)
     .sensoryFeedback(.selection, trigger: tab)
@@ -77,10 +78,10 @@ struct RootView: View {
     case "theme":
       ThemeFX.set("light", store: store); await wait(1.8)
       ThemeFX.set("dark", store: store); await wait(1.8)
-      go(2); await wait(1.4)
+      go(3); await wait(1.4)
       ThemeFX.set("light", store: store)
     case "tabs":
-      go(1); await wait(1.4); go(2); await wait(2.2); go(0)
+      go(1); await wait(1.4); go(2); await wait(2.2); go(3); await wait(1.4); go(0)
     case "picker":
       store.route = .picker(store.active?.id)
     default: break

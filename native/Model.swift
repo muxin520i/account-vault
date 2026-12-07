@@ -133,6 +133,49 @@ func digitsy(_ v: String) -> Bool {
   let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
   return !t.isEmpty && t.contains(where: { $0.isASCII && $0.isNumber }) && t.allSatisfy { ($0.isASCII && $0.isNumber) || " +-()".contains($0) }
 }
+
+// MARK: identity keys — two identities that are the same thing share a key (关系图 nodes, mirrors app.js / Model.kt)
+
+func normEmail(_ v: String) -> String { v.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+func normPhone(_ v: String) -> String {
+  var d = v.filter { $0.isASCII && $0.isNumber }
+  if d.hasPrefix("0086") { d.removeFirst(4) } else if d.hasPrefix("86") && d.count == 13 { d.removeFirst(2) }
+  return d
+}
+/// The key two identities share when they are the same thing; nil = never merged.
+func idKey(type: String, provider: String?, value: String) -> String? {
+  let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+  if v.isEmpty { return nil }
+  switch type {
+  case "email": return "e:" + normEmail(v)
+  case "phone": return normPhone(v).isEmpty ? nil : "p:" + normPhone(v)
+  case "login":
+    switch provider {
+    case "apple": return nil
+    case "qq": return "q:" + (v.contains("@") ? normEmail(v) : v.filter { $0.isASCII && $0.isNumber })
+    case "facebook": return "f:" + (v.contains("@") ? normEmail(v) : digitsy(v) ? normPhone(v) : v.lowercased())
+    default: return "w:" + v.lowercased()
+    }
+  default: return nil
+  }
+}
+func idKey(_ i: Identity) -> String? { idKey(type: i.type, provider: i.provider, value: i.value) }
+
+/// A 微信 / QQ card's binding without the full number: 尾号 1234, or ab•••@qq.com
+func bindTag(_ v: Identity) -> String {
+  if v.type == "phone" {
+    let d = v.value.filter { $0.isASCII && $0.isNumber }
+    return d.count >= 4 ? "尾号 " + String(d.suffix(4)) : ""
+  }
+  let parts = v.value.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+  return String(parts[0].prefix(2)) + "•••" + (parts.count > 1 ? "@" + parts[1] : "")
+}
+/// 关系图 / picker tag of every binding: the first one, then "+1" for each more
+func bindTags(_ binds: [Identity]) -> String {
+  let first = binds.first.map { bindTag($0) } ?? ""
+  if first.isEmpty { return "" }
+  return binds.count > 1 ? first + " +" + String(binds.count - 1) : first
+}
 /// 微信号: at least one character. QQ: a 5–12 digit number or an email. Apple ID: an email, or a phone number (≥5 digits).
 func loginValueValid(provider: String, value: String) -> Bool {
   let v = value.trimmingCharacters(in: .whitespaces)
@@ -311,14 +354,28 @@ func presetMatch(name: String, domain: String, byName: Bool) -> Preset? {
   return Presets.all.filter { d.hasSuffix("." + $0.domain) && n.contains(norm($0.name)) }.max { $0.domain.count < $1.domain.count }
 }
 
+/// ITU country calling codes of two digits (1 and 7 are the one-digit ones; every other code has three digits)
+private let twoDigitCC: Set<String> = ["20","27","30","31","32","33","34","36","39","40","41","43","44","45","46","47","48","49","51","52","53","54","55","56","57","58","60","61","62","63","64","65","66","81","82","84","86","90","91","92","93","94","95","98"]
+/// the calling code at the start of the digits after "+" / "00"
+func callingCode(_ d: String) -> String {
+  guard let f = d.first else { return "" }
+  if f == "1" || f == "7" { return String(f) }
+  return twoDigitCC.contains(String(d.prefix(2))) ? String(d.prefix(2)) : String(d.prefix(3))
+}
+
+/// Mainland China carrier from the number prefix. A number written with "+" / "00" and a code other than 86 is
+/// never looked up in the mainland table ("+1 310 555 1234" is "+1", not 中国联通).
 func carrier(_ v: String) -> String {
-  var d = v.filter(\.isNumber)
-  if d.hasPrefix("0086") { d.removeFirst(4) } else if d.hasPrefix("86") && d.count == 13 { d.removeFirst(2) }
-  guard d.count == 11, d.hasPrefix("1") else {
-    let t = v.trimmingCharacters(in: .whitespaces)
-    if t.hasPrefix("+") { let cc = t.dropFirst().prefix(while: \.isNumber).prefix(3); if !cc.isEmpty && cc != "86" { return "+" + cc } }
-    return ""
-  }
+  let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+  var d = t.filter { $0.isASCII && $0.isNumber }
+  if t.hasPrefix("+") || t.hasPrefix("00") {
+    if t.hasPrefix("00") { d.removeFirst(min(2, d.count)) }
+    let cc = callingCode(d)
+    if cc.isEmpty { return "" }
+    if cc != "86" { return "+" + cc }
+    d.removeFirst(2)
+  } else if d.hasPrefix("86") && d.count == 13 { d.removeFirst(2) }
+  guard d.count == 11, d.hasPrefix("1") else { return "" }
   let p3 = String(d.prefix(3)), p4 = String(d.prefix(4))
   let mobile: Set<String> = ["134","135","136","137","138","139","147","148","150","151","152","157","158","159","172","178","182","183","184","187","188","195","197","198"]
   let unicom: Set<String> = ["130","131","132","145","146","155","156","166","167","171","175","176","185","186","196"]
