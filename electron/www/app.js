@@ -239,10 +239,11 @@
   }
   // 2.5: copied values are best-effort cleared after 60 s (browser only permits reading with permission)
   let clipTimer = 0;
-  async function copySecret(i) {
-    try { await navigator.clipboard.writeText(i.value); } catch { return toast('复制失败'); }
-    toast('已复制 · 60 秒后自动清除');
-    clearTimeout(clipTimer); const v = i.value;
+  async function copyText(v, msg) {
+    if (!v) return;
+    try { await navigator.clipboard.writeText(v); } catch { return toast('复制失败'); }
+    toast((msg || '已复制') + ' · 60 秒后自动清除');
+    clearTimeout(clipTimer);
     clipTimer = setTimeout(async () => {
       try {
         const p = await navigator.permissions?.query({ name: 'clipboard-read' });
@@ -250,6 +251,7 @@
       } catch {}
     }, 60000);
   }
+  async function copySecret(i) { return copyText(i.value, '已复制'); }
   const cleanDomain = d => (d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
   // the account's own icon (uploaded, or from the App Store): a small square data: URL, synced with the data
   const customIcon = a => typeof a?.icon === 'string' && a.icon.length < 400000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(a.icon) ? a.icon : null;
@@ -712,7 +714,7 @@
           <button class="action" data-edit-identity="${i.id}">${ICON.edit}编辑</button>
           <button class="action destructive" data-del-identity="${i.id}">${ICON.trash}删除</button>
         </div>
-        ${i.notes ? `<div class="sec-title">备注</div><div class="notes">${esc(i.notes)}</div>` : ''}
+        ${i.notes ? `<div class="sec-title">密码<button class="sec-copy" data-copy-pw="id:${i.id}" aria-label="复制密码">${ICON.copy}</button></div><div class="notes">${esc(i.notes)}</div>` : ''}
         ${via ? `<div class="sec-title">绑定</div><div class="group">${idCell(via, `${typeName(via)} ${via.label || display(via)}`)}</div>` : ''}
         ${bound.length ? `<div class="sec-title">绑定了这个号的登录账号</div><div class="group">${bound.map(b => idCell(b, `${LOGIN[provOf(b)].name} 绑定了这个号`)).join('')}</div>` : ''}
         <div class="sec-title">${lg ? `用它登录的 ${accs.length} 个网站与 App` : `用它注册或绑定的 ${accs.length} 个网站与 App`}</div>
@@ -742,7 +744,7 @@
         </div>
         <div class="sec-title">注册或绑定用的</div>
         <div class="group">${ids.map(i => `<button class="cell" data-identity="${i.id}">${idIcon(i)}<span class="cell-main"><span class="cell-title">${esc(display(i))}</span>${i.label ? `<span class="cell-sub">${esc(i.label)}</span>` : ''}</span>${ICON.chev}</button>`).join('') || '<div class="cell" style="color:var(--secondary)">还没有选择邮箱或手机号</div>'}</div>
-        ${a.notes ? `<div class="sec-title">备注</div><div class="notes">${esc(a.notes)}</div>` : ''}
+        ${a.notes ? `<div class="sec-title">密码<button class="sec-copy" data-copy-pw="acc:${a.id}" aria-label="复制密码">${ICON.copy}</button></div><div class="notes">${esc(a.notes)}</div>` : ''}
         <p class="hint" style="margin-top:16px">添加于 ${new Date(a.createdAt || Date.now()).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
       </div>`, { kind: 'account', id });
   }
@@ -782,9 +784,8 @@
         </div>
         <div class="sec-title">卡面</div>
         <div class="group"><div class="colors" id="colors">${colorsHtml()}</div></div>
-        <div class="sec-title">备注</div>
-        <div class="group"><div class="field stack"><textarea id="fNotes" placeholder="运营商、是否实名、找回方式">${esc(i.notes || '')}</textarea></div></div>
-        <p class="hint">不要在这里填写密码。</p>
+        <div class="sec-title">密码</div>
+        <div class="group"><div class="field stack"><textarea id="fNotes" placeholder="密码、找回方式等">${esc(i.notes || '')}</textarea></div></div>
       </div>`, { kind: 'form' });
     setTimeout(() => {
       const preview = () => {
@@ -913,9 +914,8 @@
         <p class="hint">可以多选，比如用邮箱注册、再绑定手机号；用微信、QQ 或 Apple 登录的，选下面的登录账号。</p>
         <div class="sec-title">分类</div>
         <div class="group"><div class="cats" id="catPicks">${CATS.map(c => `<button class="${c === cat ? 'active' : ''}" data-c="${c}">${c}</button>`).join('')}</div></div>
-        <div class="sec-title">备注</div>
-        <div class="group"><div class="field stack"><textarea id="aNotes" placeholder="是否开了两步验证、用户名、会员到期日">${esc(a.notes || '')}</textarea></div></div>
-        <p class="hint">不要在这里填写密码。</p>
+        <div class="sec-title">密码</div>
+        <div class="group"><div class="field stack"><textarea id="aNotes" placeholder="账号密码、两步验证、会员到期日">${esc(a.notes || '')}</textarea></div></div>
       </div>`, { kind: 'form' });
     setTimeout(() => {
       const setCat = c => { cat = c; $$('#catPicks button').forEach(x => x.classList.toggle('active', x.dataset.c === c)); };
@@ -1353,6 +1353,12 @@
     if (d.new === 'account') return pickApps(d.preset);
     if (d.quick !== undefined) { closeSpot(); return pickApps(null, d.quick); }
     if (d.copyId) { const i = idById(d.copyId); if (i) copySecret(i); return; }
+    if (d.copyPw) {
+      const [kind, pid] = d.copyPw.split(':');
+      const obj = kind === 'acc' ? accById(pid) : idById(pid);
+      if (obj && obj.notes) copyText(obj.notes, '密码');
+      return;
+    }
     if (d.editIdentity) return identityForm(idById(d.editIdentity));
     if (d.editAccount) return accountForm(accById(d.editAccount));
     if (d.delIdentity) {

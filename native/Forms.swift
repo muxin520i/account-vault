@@ -126,8 +126,8 @@ struct IdentityForm: View {
         }
         .sensoryFeedback(.selection, trigger: color)
         Section {
-          TextField(isLogin ? "实名情况、找回方式" : "运营商、是否实名、找回方式", text: $notes, axis: .vertical).lineLimit(2...6)
-        } header: { Text("备注") } footer: { Text("不要在这里填写密码。") }
+          TextField("密码、找回方式等", text: $notes, axis: .vertical).lineLimit(2...6)
+        } header: { Text("密码") }
       }
       .scrollContentBackground(.hidden)
       .background(skinGradient(color).opacity(0.18).ignoresSafeArea())
@@ -293,7 +293,7 @@ struct AccountForm: View {
             IdentityToggles(selected: $ids, login: true)
           } header: { Text("第三方登录") } footer: { Text("选上表示这个网站用它登录。") }
         }
-        Section("备注") { TextField("两步验证、找回方式…", text: $notes, axis: .vertical).lineLimit(2...6) }
+        Section("密码") { TextField("账号密码、两步验证、找回方式…", text: $notes, axis: .vertical).lineLimit(2...6) }
       }
       .animation(Motion.snappy, value: presetHits.count + storeHits.count)
       .onChange(of: store.index.allCategories) { category = store.catFollow(category) }

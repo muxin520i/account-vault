@@ -1,6 +1,22 @@
 import SwiftUI
 import UIKit
 
+/// Section header with a copy button on the right — used for the password field.
+private struct CopyHeader: View {
+  let title: String
+  let action: () -> Void
+  var body: some View {
+    HStack {
+      Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+      Spacer()
+      Button(action: action) {
+        Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .medium))
+      }.buttonStyle(.plain).foregroundStyle(.secondary)
+    }
+    .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 8)
+  }
+}
+
 struct IdentityDetail: View {
   @Environment(Store.self) var store
   @Environment(\.dismiss) var dismiss
@@ -23,7 +39,7 @@ struct IdentityDetail: View {
             .padding(.horizontal, 20).padding(.top, 26)
             .sensoryFeedback(.success, trigger: copied)
             if !i.notes.isEmpty {
-              section("备注")
+              CopyHeader(title: "密码") { store.copyText(i.notes) }
               Text(i.notes).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.horizontal, 20)
             }
@@ -181,8 +197,7 @@ struct AccountDetail: View {
               }
             }.padding(.horizontal, 20)
             if !a.notes.isEmpty {
-              Text("备注").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 36).padding(.top, 26).padding(.bottom, 8)
+              CopyHeader(title: "密码") { store.copyText(a.notes) }
               Text(a.notes).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.horizontal, 20)
             }

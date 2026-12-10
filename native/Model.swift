@@ -627,6 +627,13 @@ final class Store {
     show("已复制 \(display(i)) · 60 秒后自动清除")
   }
 
+  /// copy any sensitive text (e.g. the password field) with the same local-only 60 s expiry
+  func copyText(_ value: String, label: String = "密码") {
+    guard !value.isEmpty else { return }
+    UIPasteboard.general.setItems([[UTType.plainText.identifier: value]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+    show("已复制\(label) · 60 秒后自动清除")
+  }
+
   func setKind(_ k: String, focus: String? = nil) {
     kind = k
     activeID = focus ?? deck.first?.id ?? "add"

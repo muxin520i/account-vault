@@ -311,8 +311,8 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
             }
           }
         }
-        FormGroup("备注", "不要在这里填写密码。") {
-          Field(notes, { notes = it }, if (login) "实名、绑定的银行卡、找回方式" else "运营商、是否实名、找回方式", lines = 4)
+        FormGroup("密码") {
+          Field(notes, { notes = it }, "密码、找回方式等", lines = 4)
         }
       }
     }
@@ -451,7 +451,7 @@ fun AccountForm(existing: Account) {
         }
       }
       FormGroup("用的邮箱、手机号或第三方登录") { IdentityToggles(ids) { ids = it } }
-      FormGroup("备注") { Field(notes, { notes = it }, "两步验证、找回方式…", lines = 4) }
+      FormGroup("密码") { Field(notes, { notes = it }, "账号密码、两步验证、找回方式…", lines = 4) }
     }
   }
 }

@@ -74,6 +74,17 @@ fun SectionLabel(s: String) {
   T(s, 13f, FontWeight.Medium, pal.secondary, Modifier.fillMaxWidth().padding(horizontal = 36.dp).padding(top = 26.dp, bottom = 8.dp))
 }
 
+/** Section label with a copy button on the right — used for the password field. */
+@Composable
+fun SecretLabel(s: String, onCopy: () -> Unit) {
+  val hap = haptics()
+  Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 26.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(s, 13f, FontWeight.Medium, pal.secondary, Modifier.weight(1f))
+    Icon(Icons.Outlined.ContentCopy, "复制$s", tint = pal.secondary,
+      modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).press { onCopy(); hap(CONFIRM) }.padding(9.dp))
+  }
+}
+
 @Composable
 fun ActionTile(t: String, icon: ImageVector, modifier: Modifier, destructive: Boolean = false, disabled: Boolean = false, fn: () -> Unit) {
   val c = if (destructive) pal.red else pal.primary
@@ -109,7 +120,7 @@ fun IdentityDetail(id: String) {
       ActionTile("删除", Icons.Outlined.Delete, Modifier.weight(1f), destructive = true) { askDelete = true }
     }
     if (i.notes.isNotEmpty()) {
-      SectionLabel("备注")
+      SecretLabel("密码") { Store.copySecret(ctx, i.notes, "密码") }
       T(i.notes, 16f, modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp))
     }
     if (i.isLogin) {
@@ -189,7 +200,7 @@ fun AccountDetail(id: String) {
       }
     }
     if (a.notes.isNotEmpty()) {
-      SectionLabel("备注")
+      SecretLabel("密码") { Store.copySecret(ctx, a.notes, "密码") }
       T(a.notes, 16f, modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp))
     }
     T("添加于 " + dayOf(a.createdAt).format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)), 12f, color = pal.tertiary, modifier = Modifier.padding(top = 24.dp))
