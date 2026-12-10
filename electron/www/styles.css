@@ -43,6 +43,8 @@ svg .f{fill:currentColor;stroke:none}
 .top-actions{display:flex;gap:10px}
 .round{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);transition:transform .3s var(--bounce),background .2s}
 .round svg{width:19px;height:19px;stroke-width:2}
+.label-btn{font-size:15px;font-weight:700;color:var(--tint,#0a84ff)}
+html[data-theme=light] .label-btn{color:#0a84ff}
 .round:active{transform:scale(.88);background:rgba(255,255,255,.2)}
 
 .menu{position:absolute;right:max(16px,calc(50% - 394px));top:calc(env(safe-area-inset-top) + 54px);width:240px;border-radius:16px;overflow:hidden;

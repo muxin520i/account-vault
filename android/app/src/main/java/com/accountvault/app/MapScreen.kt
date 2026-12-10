@@ -260,7 +260,7 @@ fun MapScreen() {
           .clip(RoundedCornerShape(14.dp)).background(pal.glass).padding(horizontal = 8.dp),
           verticalAlignment = Alignment.CenterVertically) {
           AppIcon(a, 30.dp); Spacer(Modifier.width(8.dp))
-          T(a.handle?.let { Store.handleText(it) } ?: a.name, 13f, FontWeight.Medium, lines = 1)
+          T(Store.appLabel(a), 13f, FontWeight.Medium, lines = 1)
         }
       } }
     }

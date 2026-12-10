@@ -124,6 +124,7 @@ fun SettingsSheet(inTab: Boolean = false) {
 fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
   val ctx = LocalContext.current
   var themeMenu by remember { mutableStateOf(false) }
+  var labelMenu by remember { mutableStateOf(false) }
   val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
     if (uri != null) runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(Store.backupJSON().toByteArray()) } }
       .onSuccess { Store.show("备份已导出") }.onFailure { Store.show("导出失败") }
@@ -150,6 +151,15 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
           DropdownMenu(themeMenu, { themeMenu = false }, Modifier.align(Alignment.TopEnd)) {
             listOf("dark" to "深色", "light" to "浅色", "system" to "跟随系统").forEach { (k, n) ->
               DropdownMenuItem({ Text(n) }, { themeMenu = false; Store.putTheme(k) })
+            }
+          }
+        }
+        Divider()
+        Box {
+          SettingRow(Icons.Outlined.SwapVert, "首页显示", trailing = { T(if (Store.labelMode == "name") "名称" else "账号名", 17f, color = pal.secondary) }) { labelMenu = true }
+          DropdownMenu(labelMenu, { labelMenu = false }, Modifier.align(Alignment.TopEnd)) {
+            listOf("handle" to "账号名", "name" to "名称").forEach { (k, n) ->
+              DropdownMenuItem({ Text(n) }, { labelMenu = false; Store.putLabelMode(k) })
             }
           }
         }

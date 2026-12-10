@@ -91,6 +91,16 @@ fun TopButtons() {
     }
     Spacer(Modifier.width(8.dp))
     RoundButton(onClick = {
+      val next = if (Store.labelMode == "name") "handle" else "name"
+      Store.putLabelMode(next)
+      Store.show(if (next == "name") "首页显示名称" else "首页显示账号名")
+    }) {
+      AnimatedContent(Store.labelMode, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith fadeOut() }, label = "label") { m ->
+        T(if (m == "name") "名" else "号", 15f, FontWeight.Bold, pal.accent)
+      }
+    }
+    Spacer(Modifier.width(8.dp))
+    RoundButton(onClick = {
       if (Sync.on) { Store.show("正在同步…"); Sync.runNow() }
       else { Store.push(Route.Settings); Store.show("请先在设置里开启加密同步") }
     }) {
@@ -255,7 +265,7 @@ fun AppGrid(modifier: Modifier) {
       val tiles: List<@Composable () -> Unit> = shown.map { a -> @Composable {
         Column(Modifier.press(0.9f) { Store.push(Route.AccountR(a.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {
           AppIcon(a, 58.dp, Modifier.shadow(8.dp, squircle(58.dp), ambientColor = brandColor(a.name, a.domain), spotColor = brandColor(a.name, a.domain)))
-          T(a.handle?.let { Store.handleText(it) } ?: a.name, 12f, lines = 1, modifier = Modifier.padding(top = 6.dp))
+          T(Store.appLabel(a), 12f, lines = 1, modifier = Modifier.padding(top = 6.dp))
         }
       } } + (if (i != null) listOf(@Composable {
         Column(Modifier.press(0.9f) { if (more > 0) Store.push(Route.IdentityR(i.id)) else Store.push(Route.Picker(i.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {

@@ -108,6 +108,13 @@ struct TopButtons: ToolbarContent {
           .background(ThemeOrigin())
       }
       Button {
+        let next = store.labelMode == "name" ? "handle" : "name"
+        store.labelMode = next
+        store.show(next == "name" ? "首页显示名称" : "首页显示账号名")
+      } label: {
+        Text(store.labelMode == "name" ? "名" : "号").font(.system(size: 15, weight: .bold))
+      }
+      Button {
         if sync.on {
           store.show("正在同步…")
           Task { await sync.run() }
@@ -204,7 +211,7 @@ struct AppGrid: View {
               AppIcon(name: a.name, domain: a.domain, icon: a.icon, size: 58)
                 .bakedShadow(RoundedRectangle(cornerRadius: 58 * 0.235, style: .continuous), key: "icon58" + a.name + a.domain,
                              color: brandColor(name: a.name, domain: a.domain).opacity(0.35), radius: 8, y: 4)
-              Text(a.handle.map { store.handleText($0) } ?? a.name).font(.system(size: 12)).lineLimit(1).foregroundStyle(.primary)
+              Text(store.appLabel(a)).font(.system(size: 12)).lineLimit(1).foregroundStyle(.primary)
             }
           }
           .buttonStyle(PressStyle(scale: 0.9))

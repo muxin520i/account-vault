@@ -109,7 +109,7 @@
 
   // ---------- state ----------
   let state = (() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } })();
-  const ui = { tab: 'home', cat: '全部', privacy: localStorage.getItem('atlas.privacy') === '1', active: 0, kind: KINDS.includes(localStorage.getItem('atlas.kind')) ? localStorage.getItem('atlas.kind') : 'email' };
+  const ui = { tab: 'home', cat: '全部', privacy: localStorage.getItem('atlas.privacy') === '1', active: 0, kind: KINDS.includes(localStorage.getItem('atlas.kind')) ? localStorage.getItem('atlas.kind') : 'email', labelMode: localStorage.getItem('atlas.labelMode') === 'name' ? 'name' : 'handle' };
   // every item carries updatedAt; removed ids become tombstones, so two devices can merge
   const strip = o => { const { updatedAt, ...r } = o; return JSON.stringify(r); };
   let seen = new Map();
@@ -330,6 +330,8 @@
   const maskHandle = h => [...h].slice(0, 1).join('') + '•••';
   // 隐藏号码 also hides usernames everywhere they're shown (not in the edit form)
   const hd = h => ui.privacy ? maskHandle(h) : h;
+  // home grid / graph caption: honour the display preference, hide usernames when privacy is on
+  const appLabel = a => ui.labelMode === 'name' ? a.name : (a.handle ? hd(a.handle) : a.name);
   const handle = a => a.handle ? `<em class="hd">${esc(hd(a.handle))}</em>` : '';
   const caps = ids => ids.map(idById).filter(Boolean).map(i => `<span class="cap" style="--c:${i.color}"><i></i>${esc(i.label || (i.type === 'login' ? LOGIN[provOf(i)].short || LOGIN[provOf(i)].name : display(i)))}</span>`).join('');
 
@@ -503,7 +505,7 @@
     if (live) $$('.app[data-account]', g).forEach(el => before[el.dataset.account] = el.getBoundingClientRect());
     const more = list.length > 11 ? list.length - 11 : 0;
     const shown = more ? list.slice(0, 11) : list;
-    g.innerHTML = shown.map(a => `<button class="app" data-account="${a.id}">${favIcon(a)}<span>${esc(a.handle ? hd(a.handle) : a.name)}</span></button>`).join('') +
+    g.innerHTML = shown.map(a => `<button class="app" data-account="${a.id}">${favIcon(a)}<span>${esc(appLabel(a))}</span></button>`).join('') +
       (more ? `<button class="app add" data-identity="${i ? i.id : ''}"><span class="icon more">+${more}</span><span>全部</span></button>` : i ? `<button class="app add" data-new="account" data-preset="${i.id}"><span class="icon">${ICON.plus}</span><span>添加</span></button>` : '') +
       (!list.length && !i ? '<div class="grid-empty">还没有网站，从右上角的 + 开始。</div>' : '');
     if (!live) return;
@@ -605,6 +607,11 @@
     $('meta[name="theme-color"]').content = light ? '#f2f2f7' : '#000000';
     const b = $('#themeBtn'); if (b) b.setAttribute('aria-label', light ? '切换到深色' : '切换到浅色');
     native?.postMessage({ theme: light ? 'light' : 'dark' });
+  }
+  function paintLabelBtn() {
+    const b = $('#labelBtn'); if (!b) return;
+    b.textContent = ui.labelMode === 'name' ? '名' : '号';
+    b.title = ui.labelMode === 'name' ? '当前显示名称，点击改为账号名' : '当前显示账号名，点击改为名称';
   }
 
   // ---------- tabs ----------
@@ -1329,6 +1336,12 @@
     if (d.kind) return switchKind(d.kind);
     if (t.id === 'gridAdd') return pickApps(cur()?.id);
     if (t.id === 'syncNowBtn') return (Sync.on ? (toast('正在同步…'), Sync.now()) : (syncSheet(), toast('请先在同步设置里开启加密同步')));
+    if (t.id === 'labelBtn') {
+      ui.labelMode = ui.labelMode === 'name' ? 'handle' : 'name';
+      localStorage.setItem('atlas.labelMode', ui.labelMode);
+      paintLabelBtn(); render(); Graph.rebuild();
+      return toast(ui.labelMode === 'name' ? '首页显示名称' : '首页显示账号名');
+    }
     if (t.id === 'openSearch') return setTimeout(openSpot, calm() ? 0 : 110);
     if (t.id === 'spotCancel') return closeSpot();
     if (d.act) {
@@ -1476,7 +1489,7 @@
         ${pos.map(p => { const c = nodeAccs(p.ids).length, ap = p.ids.some(x => idById(x)?.apple === true), bt = p.i.type === 'login' ? bindTag(p.i) : '';
           // bindings (微信 → 手机号) are not threads: a small tag on the node says which number, the detail says the rest
           return `<button class="mcard${p.i.type === 'phone' ? ' sim' : ''}" data-map-identity="${p.i.id}" style="top:${p.y}px;left:${IN}px;width:${L}px;--c:${ic(p.i)};--g:${skin(ic(p.i))}"><span class="mk">${idGlyph(p.i)}<b>${c}</b>${ap ? `<em class="mtag apple" aria-label="Apple ID">${ICON.apple}</em>` : ''}${bt ? `<em class="mtag">${esc(bt)}</em>` : ''}</span><span class="mv">${esc(ttl(p.i))}</span>${p.i.label ? `<span class="ms">${esc(display(p.i))}</span>` : ''}</button>`; }).join('')}
-        ${apps.map(a => `<button class="mapp ${a.identityIds.length ? '' : 'loose'}" data-map-app="${a.id}" style="top:${ay[a.id]}px;left:${R}px;width:${AW}px">${favIcon(a)}<span class="mn">${esc(a.name)}${handle(a)}</span></button>`).join('')}`;
+        ${apps.map(a => `<button class="mapp ${a.identityIds.length ? '' : 'loose'}" data-map-app="${a.id}" style="top:${ay[a.id]}px;left:${R}px;width:${AW}px">${favIcon(a)}<span class="mn">${esc(appLabel(a))}</span></button>`).join('')}`;
       // every node remembers where it is drawn (_y) so a reorder can glide it from there
       $$('.mcard,.mapp,.mgroup', box).forEach(e => e._y = parseFloat(e.style.top));
       const card = new Map($$('.mcard', box).map(e => [e.dataset.mapIdentity, e])), tile = new Map($$('.mapp', box).map(e => [e.dataset.mapApp, e]));
@@ -1813,7 +1826,7 @@
   }
   if (!state.identities.some(i => i.type === ui.kind)) { const t = state.identities.find(i => KINDS.includes(i.type)); if (t) ui.kind = t.type; }
 
-  paintTheme(); render(); Sync.init(); Sync.listeners.forEach(f => f());
+  paintTheme(); paintLabelBtn(); render(); Sync.init(); Sync.listeners.forEach(f => f());
   const first = cur();
   $('#glow').style.setProperty('--accent', first ? first.color : '#3a3a3c'); glowColor = first ? first.color : '#3a3a3c';
   // one orchestrated entrance: the cards deal in from the right

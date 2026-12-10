@@ -224,7 +224,7 @@ struct MapView: View {
           if zoom || cur == "a:" + a.id { store.route = .account(a.id) }
           else { withAnimation(move) { focus = "a:" + a.id } }
         } label: {
-          MapAppFace(name: a.name, domain: a.domain, icon: a.icon, text: a.handle.map { store.handleText($0) } ?? a.name,
+          MapAppFace(name: a.name, domain: a.domain, icon: a.icon, text: store.appLabel(a),
                      width: width - 16 - rx, height: appH).equatable()
         }
         .buttonStyle(PressStyle())

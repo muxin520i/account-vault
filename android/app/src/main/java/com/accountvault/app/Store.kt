@@ -43,6 +43,8 @@ object Store {
   var privacy by mutableStateOf(false)
   var kind by mutableStateOf("email")
   var theme by mutableStateOf("light")
+  /** What the home grid / relation graph caption shows for an app: "name" or "handle". */
+  var labelMode by mutableStateOf("handle")
   var activeID by mutableStateOf<String?>(null)
   /** sheet stack: the last one is on top (iOS presents a sheet over a sheet) */
   var routes by mutableStateOf(listOf<Entry>())
@@ -66,6 +68,7 @@ object Store {
     privacy = prefs.getBoolean("atlas.privacy", false)
     kind = prefs.getString("atlas.kind", "email")?.takeIf { it in KINDS } ?: "email"
     theme = prefs.getString("atlas.theme", "light") ?: "light"
+    labelMode = prefs.getString("atlas.labelMode", "handle") ?: "handle"
     // Data protection: keep the last copy that opened fine (atlas.prev.json) so an update can never
     // be the only copy; if the live file can't be read, set it aside and fall back to the last good copy.
     val raw = if (file.exists()) runCatching { file.readText() }.getOrNull() else null
@@ -86,6 +89,9 @@ object Store {
 
   fun putPrivacy(v: Boolean) { privacy = v; prefs.edit().putBoolean("atlas.privacy", v).apply() }
   fun putTheme(v: String) { theme = v; prefs.edit().putString("atlas.theme", v).apply() }
+  fun putLabelMode(v: String) { labelMode = v; prefs.edit().putString("atlas.labelMode", v).apply() }
+  /** Caption for an app tile / graph node, honouring the home display preference + privacy. */
+  fun appLabel(a: Account) = if (labelMode == "name") a.name else (a.handle?.let { handleText(it) } ?: a.name)
   private fun setKindPref(v: String) { kind = v; prefs.edit().putString("atlas.kind", v).apply() }
 
   fun push(r: Route) { routes = routes + Entry(nextKey++, r) }

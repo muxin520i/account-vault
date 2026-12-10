@@ -462,6 +462,8 @@ final class Store {
   var privacy: Bool = UserDefaults.standard.bool(forKey: "atlas.privacy") { didSet { UserDefaults.standard.set(privacy, forKey: "atlas.privacy") } }
   var kind: String = Store.savedKind() { didSet { UserDefaults.standard.set(kind, forKey: "atlas.kind") } }
   var theme: String = UserDefaults.standard.string(forKey: "atlas.theme") ?? "light" { didSet { UserDefaults.standard.set(theme, forKey: "atlas.theme") } }
+  /// Caption shown for an app on the home grid / graph: "name" or "handle" (default).
+  var labelMode: String = UserDefaults.standard.string(forKey: "atlas.labelMode") ?? "handle" { didSet { UserDefaults.standard.set(labelMode, forKey: "atlas.labelMode") } }
   var activeID: String? = nil
   var route: Route? = nil
   var toast: Toast? = nil
@@ -542,6 +544,8 @@ final class Store {
     return number(i.value)
   }
   func handleText(_ h: String) -> String { privacy ? String(h.prefix(1)) + "•••" : h }
+  /// Caption for an app tile / graph node, honouring the home display preference + privacy.
+  func appLabel(_ a: Account) -> String { labelMode == "name" ? a.name : (a.handle.map { handleText($0) } ?? a.name) }
   func title(_ i: Identity) -> String { i.label.isEmpty ? display(i) : i.label }
 
   // every change goes through here: snapshot for undo, stamp, persist, sync.

@@ -38,6 +38,10 @@ struct SettingsSheet: View {
             Text("浅色").tag("light")
             Text("跟随系统").tag("system")
           } label: { Label("外观", systemImage: "circle.lefthalf.filled") }
+          Picker(selection: Binding(get: { store.labelMode }, set: { store.labelMode = $0 })) {
+            Text("账号名").tag("handle")
+            Text("名称").tag("name")
+          } label: { Label("首页显示", systemImage: "arrow.left.and.right") }
           NavigationLink { OrderView() } label: { Label("调整卡片顺序", systemImage: "arrow.up.arrow.down") }
           NavigationLink { CategoriesView() } label: { Label("分类管理", systemImage: "folder") }
         }
