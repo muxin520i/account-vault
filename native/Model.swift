@@ -624,14 +624,14 @@ final class Store {
   // MARK: 2.5 copying an account value: local only, expires after 60 s
   func copySecret(_ i: Identity) {
     UIPasteboard.general.setItems([[UTType.plainText.identifier: i.value]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
-    show("已复制 \(display(i)) · 60 秒后自动清除")
+    show("已复制")
   }
 
   /// copy any sensitive text (e.g. the password field) with the same local-only 60 s expiry
   func copyText(_ value: String, label: String = "密码") {
     guard !value.isEmpty else { return }
     UIPasteboard.general.setItems([[UTType.plainText.identifier: value]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
-    show("已复制\(label) · 60 秒后自动清除")
+    show("已复制")
   }
 
   func setKind(_ k: String, focus: String? = nil) {

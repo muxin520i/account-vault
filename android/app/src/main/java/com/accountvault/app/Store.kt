@@ -207,7 +207,7 @@ object Store {
     c.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     runCatching { cm.setPrimaryClip(c) }.onFailure { show("复制失败"); return }
     clip = value to System.currentTimeMillis()
-    show("已复制 $shown · 60 秒后自动清除")
+    show("已复制")
     val app = ctx.applicationContext
     scope.launch { delay(60_500); checkClipboard(app) }
   }

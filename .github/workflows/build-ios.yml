@@ -29,8 +29,8 @@ jobs:
           cp -R icons "$APP/icons"
           cp -R native/lproj/*.lproj "$APP/"
           for f in "$APP"/*.lproj/InfoPlist.strings; do plutil -convert binary1 "$f"; done
-          BUILD=41
-          sed -e "s/__VERSION__/3.12/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
+          BUILD=42
+          sed -e "s/__VERSION__/3.13/" -e "s/__BUILD__/$BUILD/" native/Info.plist > "$APP/Info.plist"
           xcrun actool Assets.xcassets --compile "$APP" --platform iphoneos --minimum-deployment-target 17.0 \
             --app-icon AppIcon --output-partial-info-plist build/partial.plist --target-device iphone
           /usr/libexec/PlistBuddy -c "Merge build/partial.plist" "$APP/Info.plist"
@@ -46,8 +46,8 @@ jobs:
       - name: Upload IPA to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.12
-          name: 账号仓库 v3.12（备注字段改名为密码并加复制按钮（三端））；同步上游 v2.9 修复）））
+          tag_name: v3.13
+          name: 账号仓库 v3.13（复制提示简化为底部已复制小胶囊并修复弹窗内不显示））；同步上游 v2.9 修复）））
           files: AccountVault-unsigned.ipa
           fail_on_unmatched_files: true
         env:

@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.withFrameNanos
@@ -322,27 +323,22 @@ fun SheetHost(r: Route) {
 @Composable
 fun ToastView(modifier: Modifier) {
   val t = Store.toast
-  val hap = haptics()
-  LaunchedEffect(t?.id) { if (t != null) hap(CONFIRM) }
-  AnimatedVisibility(t != null, modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 62.dp),
+  val inSheet = Store.routes.isNotEmpty()
+  AnimatedVisibility(t != null, modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = if (inSheet) 24.dp else 84.dp),
     enter = slideInVertically(calm()) { it } + fadeIn(), exit = slideOutVertically(calm()) { it } + fadeOut()) {
     val last = remember { mutableStateOf(t) }
     if (t != null) last.value = t
     val cur = last.value ?: return@AnimatedVisibility
     Row(
-      Modifier.fillMaxWidth().shadow(20.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
-        .background(if (pal.dark) hex("#2c2c2e") else Color.White).padding(horizontal = 14.dp, vertical = 11.dp)
+      Modifier.shadow(12.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+        .background(if (pal.dark) hex("#2c2c2e") else Color.White).padding(horizontal = 18.dp, vertical = 10.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 10) Store.toast = null } },
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Image(painterResource(R.mipmap.ic_launcher_flat), null, Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)))
-      Spacer(Modifier.width(12.dp))
-      Column(Modifier.weight(1f)) {
-        T("账号仓库", 13f, FontWeight.SemiBold, pal.secondary)
-        T(cur.text, 15f, FontWeight.SemiBold)
-      }
+      T(cur.text, 14f, FontWeight.SemiBold)
       cur.action?.let { a ->
-        Text(a, Modifier.clickable { Store.toastAction?.invoke(); Store.toast = null }.padding(8.dp), color = pal.accent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(12.dp))
+        Text(a, Modifier.clickable { Store.toastAction?.invoke(); Store.toast = null }, color = pal.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
       }
     }
   }

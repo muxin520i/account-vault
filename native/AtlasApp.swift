@@ -39,7 +39,7 @@ struct RootView: View {
     .sensoryFeedback(.selection, trigger: tab)
     .onChange(of: store.theme) { _, t in ThemeFX.apply(t) }
     .sheet(item: Binding(get: { store.route }, set: { r in store.route = r })) { r in sheet(r) }
-    .overlay(alignment: .bottom) { ToastView() }
+    .overlay(alignment: .bottom) { if store.route == nil { ToastView() } }
     .onAppear {
       // launch arguments used by the CI preview screenshots
       let d = UserDefaults.standard
@@ -100,15 +100,18 @@ struct SheetHost: View {
   @Environment(Store.self) var store
   let route: Route
   var body: some View {
-    switch route {
-    case .identity(let id): IdentityDetail(id: id)
-    case .account(let id): AccountDetail(id: id)
-    case .newIdentity(let t): IdentityForm(existing: nil, type: t, defaultColor: COLORS[store.data.identities.count % COLORS.count])
-    case .editIdentity(let id): IdentityForm(existing: store.identity(id), type: "email", defaultColor: COLORS[0])
-    case .editAccount(let id): AccountFormHost(id: id)
-    case .picker(let pre): PickerSheet(presetIdentity: pre)
-    case .settings: SettingsSheet()
+    Group {
+      switch route {
+      case .identity(let id): IdentityDetail(id: id)
+      case .account(let id): AccountDetail(id: id)
+      case .newIdentity(let t): IdentityForm(existing: nil, type: t, defaultColor: COLORS[store.data.identities.count % COLORS.count])
+      case .editIdentity(let id): IdentityForm(existing: store.identity(id), type: "email", defaultColor: COLORS[0])
+      case .editAccount(let id): AccountFormHost(id: id)
+      case .picker(let pre): PickerSheet(presetIdentity: pre)
+      case .settings: SettingsSheet()
+      }
     }
+    .overlay(alignment: .bottom) { ToastView(inSheet: true) }
   }
 }
 
@@ -122,29 +125,23 @@ struct AccountFormHost: View {
 
 struct ToastView: View {
   @Environment(Store.self) var store
+  var inSheet: Bool = false
   var body: some View {
     if let t = store.toast {
-      HStack(spacing: 12) {
-        Image(uiImage: UIImage(named: "AppIcon60x60") ?? UIImage(systemName: "rectangle.stack.fill")!)
-          .resizable().frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        VStack(alignment: .leading, spacing: 1) {
-          Text("账号仓库").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-          Text(t.text).font(.system(size: 15, weight: .semibold))
-        }
-        Spacer(minLength: 8)
+      HStack(spacing: 10) {
+        Text(t.text).font(.system(size: 14, weight: .semibold))
         if let a = t.action {
-          Button(a) { store.toastAction?(); withAnimation(Motion.snappy) { store.toast = nil } }.font(.system(size: 15, weight: .semibold))
+          Button(a) { store.toastAction?(); withAnimation(Motion.snappy) { store.toast = nil } }
+            .font(.system(size: 14, weight: .semibold))
         }
       }
-      .padding(.horizontal, 14).padding(.vertical, 11)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-      .bakedShadow(RoundedRectangle(cornerRadius: 24, style: .continuous), key: "toast", color: .black.opacity(0.25), radius: 20, y: 8)
-      .padding(.horizontal, 14)
-      .padding(.bottom, 60) // 抬到 TabBar 上方
+      .padding(.horizontal, 16).padding(.vertical, 9)
+      .background(.regularMaterial, in: Capsule(style: .continuous))
+      .padding(.horizontal, 16)
+      .padding(.bottom, inSheet ? 22 : 84) // 主页抬到 TabBar 上方；sheet 内贴近底部
       .transition(.move(edge: .bottom).combined(with: .opacity))
       .id(t.id)
       .gesture(DragGesture().onEnded { v in if v.translation.height > 10 { withAnimation(Motion.snappy) { store.toast = nil } } })
-      .sensoryFeedback(.success, trigger: t.id)
     }
   }
 }

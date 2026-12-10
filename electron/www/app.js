@@ -242,7 +242,7 @@
   async function copyText(v, msg) {
     if (!v) return;
     try { await navigator.clipboard.writeText(v); } catch { return toast('复制失败'); }
-    toast((msg || '已复制') + ' · 60 秒后自动清除');
+    toast('已复制');
     clearTimeout(clipTimer);
     clipTimer = setTimeout(async () => {
       try {
@@ -337,7 +337,7 @@
   let toastTimer;
   function toast(msg, action) {
     const t = $('#toast');
-    t.innerHTML = `<img class="ti" src="icon.png?v=4" alt=""><span class="tx"><span class="tn">账号仓库</span><span class="tt">${esc(msg)}</span></span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
+    t.innerHTML = `<span class="tt">${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
     if (action) t.querySelector('button').onclick = () => { action.fn(); t.classList.remove('show'); };
     t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), action ? 4500 : 2200);
