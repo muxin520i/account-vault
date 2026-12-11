@@ -165,7 +165,6 @@ struct AccountDetail: View {
             AppIcon(name: a.name, domain: a.domain, icon: a.icon, size: 96)
               .bakedShadow(RoundedRectangle(cornerRadius: 96 * 0.235, style: .continuous), key: "icon96" + a.name + a.domain, color: b.opacity(0.5), radius: 24, y: 10).padding(.top, 10)
             Text(a.name).font(.system(size: 26, weight: .bold)).padding(.top, 14)
-            if let h = a.handle { Text(store.handleText(h)).font(.system(size: 15)).foregroundStyle(.secondary).padding(.top, 2) }
             HStack(spacing: 6) {
               tag(a.category)
               if !d.isEmpty { tag(d) }
@@ -175,6 +174,19 @@ struct AccountDetail: View {
               act("编辑", "pencil") { store.route = .editAccount(a.id) }
               act("删除", "trash", destructive: true) { askDelete = true }
             }.padding(.horizontal, 20).padding(.top, 24)
+            if let h = a.handle, !h.isEmpty {
+              HStack(spacing: 12) {
+                Text("@").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.accentColor)
+                  .frame(width: 40, height: 28).background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                  Text("账号名").font(.system(size: 13)).foregroundStyle(.secondary)
+                  Text(store.handleText(h)).font(.system(size: 16, weight: .semibold))
+                }
+                Spacer()
+              }
+              .padding(12).background(.glass, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+              .padding(.horizontal, 20).padding(.top, 14)
+            }
             Text(a.identityIds.contains { store.identity($0)?.isLogin == true } ? "用的邮箱、手机号和登录方式" : "用的邮箱和手机号").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 36).padding(.top, 26).padding(.bottom, 8)
             VStack(spacing: 10) {

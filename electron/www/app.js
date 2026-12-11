@@ -741,7 +741,7 @@
         <div class="cine">
           ${poster([a, a, a, a], 4, 'backdrop')}
           ${favIcon(a, 'lg')}
-          <h2>${esc(a.name)}</h2>${a.handle ? `<p class="acc-handle">${esc(hd(a.handle))}</p>` : ''}
+          <h2>${esc(a.name)}</h2>
           <div class="caps"><span class="cap dim">${esc(a.category)}</span>${d ? `<span class="cap dim">${esc(d)}</span>` : ''}</div>
         </div>
         <div class="actions">
@@ -749,6 +749,7 @@
           <button class="action" data-edit-account="${a.id}">${ICON.edit}编辑</button>
           <button class="action destructive" data-del-account="${a.id}">${ICON.trash}删除</button>
         </div>
+        ${a.handle ? `<div class="group handle-group"><div class="cell"><span class="handle-ic">@</span><span class="cell-main"><span class="cell-title">${esc(hd(a.handle))}</span><span class="cell-sub">账号名</span></span></div></div>` : ''}
         <div class="sec-title">注册或绑定用的</div>
         <div class="group">${ids.map(i => `<button class="cell" data-identity="${i.id}">${idIcon(i)}<span class="cell-main"><span class="cell-title">${esc(display(i))}</span>${i.label ? `<span class="cell-sub">${esc(i.label)}</span>` : ''}</span>${ICON.chev}</button>`).join('') || '<div class="cell" style="color:var(--secondary)">还没有选择邮箱或手机号</div>'}</div>
         ${a.notes ? `<div class="sec-title">密码<button class="sec-copy" data-copy-pw="acc:${a.id}" aria-label="复制密码">${ICON.copy}</button></div><div class="notes">${esc(a.notes)}</div>` : ''}

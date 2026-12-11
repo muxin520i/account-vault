@@ -172,7 +172,6 @@ fun AccountDetail(id: String) {
   }) {
     AppIcon(a, 96.dp, Modifier.padding(top = 10.dp).shadow(24.dp, squircle(96.dp), ambientColor = b, spotColor = b))
     T(a.name, 26f, FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-    a.handle?.let { T(Store.handleText(it), 15f, color = pal.secondary, modifier = Modifier.padding(top = 2.dp)) }
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Tag(a.category); if (d.isNotEmpty()) Tag(d)
     }
@@ -182,6 +181,18 @@ fun AccountDetail(id: String) {
       }
       ActionTile("编辑", Icons.Outlined.Edit, Modifier.weight(1f)) { Store.push(Route.EditAccount(a.id)) }
       ActionTile("删除", Icons.Outlined.Delete, Modifier.weight(1f), destructive = true) { askDelete = true }
+    }
+    if (!a.handle.isNullOrEmpty()) {
+      Row(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp, 28.dp).background(pal.accent.copy(alpha = 0.16f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+          T("@", 17f, FontWeight.Bold, color = pal.accent, lines = 1)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+          T("账号名", 13f, color = pal.secondary)
+          T(Store.handleText(a.handle!!), 16f, FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+        }
+      }
     }
     SectionLabel(if (a.identityIds.any { Store.identity(it)?.isLogin == true }) "用的邮箱、手机号和第三方登录" else "用的邮箱和手机号")
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

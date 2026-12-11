@@ -36,21 +36,21 @@ jobs:
         env:
           ATLAS_KEYSTORE: ${{ runner.temp }}/accountvault.jks
           ATLAS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ATLAS_BUILD: 43
-          ATLAS_VERSION: 3.14
+          ATLAS_BUILD: 44
+          ATLAS_VERSION: 3.15
         run: |
           ./gradlew --no-daemon assembleRelease
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.14.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/account-vault-native-v3.15.apk"
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.14
-          name: 账号仓库 v3.14（首页新增名称/账号名显示切换，关系图跟随）
-          files: account-vault-native-v3.14.apk
+          tag_name: v3.15
+          name: 账号仓库 v3.15（详情页账号名改为独立一行显示）
+          files: account-vault-native-v3.15.apk
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
