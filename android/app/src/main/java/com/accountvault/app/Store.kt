@@ -27,6 +27,8 @@ sealed class Route {
   data class EditAccount(val id: String) : Route()
   data class Picker(val preset: String?) : Route()
   data object Settings : Route()
+  /** 3.0 头像与昵称 (Avatar.kt) */
+  data object Profile : Route()
 }
 
 data class Entry(val key: Long, val route: Route)
@@ -94,6 +96,15 @@ object Store {
   fun appLabel(a: Account) = if (labelMode == "name") a.name else (a.handle?.let { handleText(it) } ?: a.name)
   private fun setKindPref(v: String) { kind = v; prefs.edit().putString("atlas.kind", v).apply() }
 
+  /** 3.0 头像与昵称 (Avatar.kt): the synced part (nickname + built-in avatar) */
+  val profile: MeProfile get() = data.profile ?: MeProfile()
+  /** saves the nickname and the built-in avatar ("" = first letter) with a new stamp, so the other devices take it */
+  fun setProfile(name: String, avatar: String) {
+    val p = MeProfile(name, avatar).normalized()
+    if (p == data.profile?.normalized()) return
+    mutate(null, undo = false) { it.copy(profile = p, profileAt = nowMS()) }
+  }
+
   fun push(r: Route) { routes = routes + Entry(nextKey++, r) }
   fun pop() { routes = routes.dropLast(1) }
   fun popAll() { routes = emptyList() }
@@ -133,7 +144,8 @@ object Store {
     save()
     if (message != null) show(message, if (undo) "撤销" else null) { undo() }
   }
-  fun undo() { undoSnap?.let { data = it; save(); fixActive() } }
+  // 撤销 never takes back a 头像与昵称 change made since (that has its own stamp)
+  fun undo() { undoSnap?.let { data = it.copy(profile = data.profile, profileAt = data.profileAt); save(); fixActive() } }
 
   private fun remember() {
     seen = HashMap()
@@ -177,6 +189,9 @@ object Store {
     if (c == OTHER_CAT) return
     val list = allCategories
     mutate("已删除分类「$c」") { s -> s.copy(categories = list.filter { it != c }, accounts = s.accounts.map { if (it.category == c) it.copy(category = OTHER_CAT) else it }) }
+  }
+  fun deleteAccounts(ids: List<String>, message: String = "已删除") {
+    mutate(message) { s -> s.copy(accounts = s.accounts.filter { it.id !in ids }) }
   }
   fun moveCategories(from: List<Int>, to: Int) {
     val l = allCategories.dropLast(1).toMutableList()
@@ -295,7 +310,7 @@ object Store {
   }
 
   fun loadDemo() {
-    mutate("已载入示例") { demo() }
+    mutate("已载入示例") { demo().copy(profile = data.profile, profileAt = data.profileAt) }
     data = data.copy(demo = true); persist(); setKind("email")
   }
 

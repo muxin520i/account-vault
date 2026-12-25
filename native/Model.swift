@@ -114,20 +114,22 @@ struct Identity: Codable, Identifiable, Hashable {
   var isApple: Bool { isLogin && provider == "apple" }
   var isQQ: Bool { isLogin && provider == "qq" }
   var isFacebook: Bool { isLogin && provider == "facebook" }
-  /// "wechat" | "qq" | "facebook" | "apple" for a login card (anything unknown reads as 微信)
-  var loginProvider: String { isApple ? "apple" : isQQ ? "qq" : isFacebook ? "facebook" : "wechat" }
+  /// 3.0: 支付宝, whose account is a phone number or an email
+  var isAlipay: Bool { isLogin && provider == "alipay" }
+  /// "wechat" | "qq" | "facebook" | "alipay" | "apple" for a login card (anything unknown reads as 微信)
+  var loginProvider: String { isApple ? "apple" : isQQ ? "qq" : isFacebook ? "facebook" : isAlipay ? "alipay" : "wechat" }
   /// 微信 / QQ / Facebook / Apple 账户 (login cards), 手机号, 邮箱
   var kindName: String { isLogin ? loginName(loginProvider) : isPhone ? "手机号" : "邮箱" }
 }
 
 let KINDS = ["email", "phone", "login"]
-func loginDefaultColor(_ provider: String) -> String { provider == "apple" ? "#1d1d1f" : provider == "qq" ? "#12b7f5" : provider == "facebook" ? "#1877f2" : "#07c160" }
+func loginDefaultColor(_ provider: String) -> String { provider == "apple" ? "#1d1d1f" : provider == "qq" ? "#12b7f5" : provider == "facebook" ? "#1877f2" : provider == "alipay" ? "#1677ff" : "#07c160" }
 /// the login cards you can make, in picker order
-let LOGIN_PROVIDERS = ["wechat", "qq", "facebook", "apple"]
+let LOGIN_PROVIDERS = ["wechat", "qq", "facebook", "apple", "alipay"]
 /// a login provider in words ("apple": pre-2.4 data only)
-func loginName(_ provider: String) -> String { provider == "apple" ? "Apple 账户" : provider == "qq" ? "QQ" : provider == "facebook" ? "Facebook" : "微信" }
+func loginName(_ provider: String) -> String { provider == "apple" ? "Apple 账户" : provider == "qq" ? "QQ" : provider == "facebook" ? "Facebook" : provider == "alipay" ? "支付宝" : "微信" }
 /// the login cards' group name: 微信 / QQ, or 社交账号 once there is a Facebook card
-func loginGroupName(_ d: AtlasData) -> String { d.identities.contains(where: { $0.isFacebook }) ? "社交账号" : "微信 / QQ" }
+func loginGroupName(_ d: AtlasData) -> String { d.identities.contains(where: { $0.isFacebook || $0.isAlipay }) ? "社交账号" : "微信 / QQ" }
 /// a Facebook value that is a phone number or numeric ID (digits, spaces, + - ( ))
 func digitsy(_ v: String) -> Bool {
   let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -153,6 +155,7 @@ func idKey(type: String, provider: String?, value: String) -> String? {
     switch provider {
     case "apple": return nil
     case "qq": return "q:" + (v.contains("@") ? normEmail(v) : v.filter { $0.isASCII && $0.isNumber })
+    case "alipay": return "z:" + (v.contains("@") ? normEmail(v) : normPhone(v))
     case "facebook": return "f:" + (v.contains("@") ? normEmail(v) : digitsy(v) ? normPhone(v) : v.lowercased())
     default: return "w:" + v.lowercased()
     }
@@ -185,6 +188,10 @@ func loginValueValid(provider: String, value: String) -> Bool {
     return (d.count >= 5 && d.count <= 12 && d.allSatisfy(\.isNumber)) || v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil
   }
   if provider == "facebook" { return !v.contains("@") || v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil }
+  if provider == "alipay" {
+    if v.contains("@") { return v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil }
+    return digitsy(v) && v.filter(\.isNumber).count >= 5
+  }
   if provider != "apple" { return true }
   if v.range(of: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", options: .regularExpression) != nil { return true }
   return v.allSatisfy { $0.isNumber || " +-()".contains($0) } && v.filter(\.isNumber).count >= 5
@@ -256,6 +263,11 @@ struct AtlasData: Codable {
   /// whose list changed last. Older clients drop both keys (their list is just the defaults).
   var categories: [String]? = nil
   var categoriesAt: Double? = nil
+  /// 3.0 头像与昵称: the nickname and the built-in avatar ("e:<codepoint>", nil = first letter of the name), synced
+  /// like the category list (one value, one stamp, the side that changed it last wins). Omitted when empty;
+  /// profileAt alone means it was cleared. A photo never goes in here: it stays on its device (Avatar.swift).
+  var profile: MeProfile? = nil
+  var profileAt: Double? = nil
   init(identities: [Identity] = [], accounts: [Account] = [], deleted: [String: Double] = [:], demo: Bool? = nil, categories: [String]? = nil) {
     self.identities = identities; self.accounts = accounts; self.deleted = deleted; self.demo = demo; self.categories = categories
   }
@@ -272,6 +284,24 @@ struct AtlasData: Codable {
     demo = try? c.decode(Bool.self, forKey: .demo)
     categories = try? c.decode([String].self, forKey: .categories)
     categoriesAt = try? c.decode(Double.self, forKey: .categoriesAt)
+    profile = (try? c.decode(MeProfile.self, forKey: .profile))?.normalized
+    profileAt = try? c.decode(Double.self, forKey: .profileAt)
+  }
+}
+
+/// the synced part of 头像与昵称 (see AtlasData.profile)
+struct MeProfile: Codable, Equatable {
+  var name: String? = nil
+  var avatar: String? = nil
+  static let nameMax = 16
+  var nameText: String { (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// only a built-in emoji is synced; anything else reads as "" (the first letter)
+  var avatarID: String { if let a = avatar, a.hasPrefix("e:"), a.count > 2 { return a } else { return "" } }
+  /// what goes in the file: nil when there is nothing to say
+  var normalized: MeProfile? {
+    let n = String(nameText.prefix(MeProfile.nameMax)), a = avatarID
+    if n.isEmpty && a.isEmpty { return nil }
+    return MeProfile(name: n.isEmpty ? nil : n, avatar: a.isEmpty ? nil : a)
   }
 }
 
@@ -538,7 +568,7 @@ final class Store {
     }
     if i.type == "email" { return mail(i.value) }
     if i.isLogin {
-      if i.isApple || i.isQQ { return i.value.contains("@") ? mail(i.value) : number(i.value) }
+      if i.isApple || i.isQQ || i.isAlipay { return i.value.contains("@") ? mail(i.value) : number(i.value) }
       return String(i.value.prefix(2)) + "•••"
     }
     return number(i.value)
@@ -546,6 +576,14 @@ final class Store {
   func handleText(_ h: String) -> String { privacy ? String(h.prefix(1)) + "•••" : h }
   /// Caption for an app tile / graph node, honouring the home display preference + privacy.
   func appLabel(_ a: Account) -> String { labelMode == "name" ? a.name : (a.handle.map { handleText($0) } ?? a.name) }
+  // MARK: 3.0 头像与昵称 (Avatar.swift): the nickname and built-in avatar are synced; a photo stays on this device
+  var profile: MeProfile { data.profile ?? MeProfile() }
+  /// saves the nickname and the built-in avatar ("" = first letter) with a new stamp, so the other devices take it
+  func setProfile(name: String, avatar: String) {
+    let p = MeProfile(name: name, avatar: avatar).normalized
+    guard p != data.profile?.normalized else { return }
+    mutate(nil, undo: false) { s in s.profile = p; s.profileAt = nowMS() }
+  }
   func title(_ i: Identity) -> String { i.label.isEmpty ? display(i) : i.label }
 
   // every change goes through here: snapshot for undo, stamp, persist, sync.
@@ -561,7 +599,9 @@ final class Store {
     if let message { show(message, action: undo ? "撤销" : nil) { [weak self] in self?.undo() } }
   }
   func undo() {
-    guard let s = undoSnap else { return }
+    guard var s = undoSnap else { return }
+    // 撤销 never takes back a 头像与昵称 change made since (that has its own stamp)
+    s.profile = data.profile; s.profileAt = data.profileAt
     data = s; save()
   }
 
@@ -680,6 +720,9 @@ final class Store {
       s.categories = list.filter { $0 != c }
       for k in s.accounts.indices where s.accounts[k].category == c { s.accounts[k].category = OTHER_CAT }
     }
+  }
+  func deleteAccounts(_ ids: [String], message: String = "已删除") {
+    mutate(message) { s in s.accounts.removeAll { ids.contains($0.id) } }
   }
   /// offsets within the list without 其他 (it stays last)
   func moveCategories(_ from: IndexSet, _ to: Int) {

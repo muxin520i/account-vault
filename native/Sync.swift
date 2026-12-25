@@ -135,15 +135,20 @@ final class Sync: ObservableObject {
     let ca = a.categoriesAt ?? 0, cb = b.categoriesAt ?? 0
     let w = ca > cb ? a : cb > ca ? b : (Sync.joined(a.categories).lexicographicallyPrecedes(Sync.joined(b.categories)) ? b : a)
     out.categories = w.categories; out.categoriesAt = w.categoriesAt
+    // 3.0 头像与昵称: the same rule (a side with no stamp, e.g. a file the web client rewrote, never wins over one with a stamp)
+    let pa = a.profileAt ?? 0, pb = b.profileAt ?? 0
+    let pw = pa > pb ? a : pb > pa ? b : (Array(Sync.profileText(a.profile).utf16).lexicographicallyPrecedes(Array(Sync.profileText(b.profile).utf16)) ? b : a)
+    out.profile = pw.profile?.normalized; out.profileAt = pw.profileAt
     return out
   }
+  static func profileText(_ p: MeProfile?) -> String { (p?.nameText ?? "") + "\n" + (p?.avatarID ?? "") }
   /// compared as UTF-16, the way the web and Android clients compare strings
   private static func joined(_ c: [String]?) -> [UInt16] { Array((c ?? []).joined(separator: "\n").utf16) }
   private static func sig(_ d: AtlasData) -> String {
     let e = JSONEncoder(); e.outputFormatting = .sortedKeys
     let a = (try? e.encode(d.identities)) ?? Data(), b = (try? e.encode(d.accounts)) ?? Data(), c = (try? e.encode(d.deleted)) ?? Data()
     let k = (try? e.encode(d.categories ?? [])) ?? Data()
-    return String(decoding: a + b + c + k, as: UTF8.self) + "|\(d.categoriesAt ?? 0)"
+    return String(decoding: a + b + c + k, as: UTF8.self) + "|\(d.categoriesAt ?? 0)|" + Sync.profileText(d.profile?.normalized) + "|\(d.profileAt ?? 0)"
   }
 
   // MARK: run

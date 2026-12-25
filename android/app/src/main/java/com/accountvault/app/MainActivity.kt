@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     // No forced refresh-rate mode: the system's adaptive rate (60/90/120 Hz) is left alone, which saves
     // battery and avoids mode-switch hitches on some ROMs. Smoothness comes from the animations instead.
     Store.init(applicationContext)
+    Avatars.init(applicationContext)
     IconCache.prewarm(applicationContext)
     Sync.init()
     Store.onSaved = { Sync.schedule() }
@@ -115,6 +116,10 @@ class MainActivity : ComponentActivity() {
 }
 
 object ThemeFX { var origin = Offset.Zero; var request: ((String) -> Unit)? = null }
+/** 减弱动态效果 (animator duration scale 0) */
+private fun reduceMotionFx(ctx: android.content.Context): Boolean = runCatching {
+  android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
 // 双击退出计时：任何「返回上一页」动作都会清零，确保回到根页面后第一次返回必定提示
 object NavBack { var lastExitTap = 0L }
 
@@ -137,12 +142,14 @@ fun AtlasRoot(startTab: Int) {
   var snap by remember { mutableStateOf<ImageBitmap?>(null) }
   val reveal = remember { Animatable(0f) }
   val scope = rememberCoroutineScope()
+  // 3.0, like iOS 减弱动态效果: with animations off the old theme fades out in place instead of the circle
+  val calmFx = remember { reduceMotionFx(view.context) }
   ThemeFX.request = { t ->
     if (snap == null) scope.launch {
       snap = runCatching { layer.toImageBitmap() }.getOrNull()
       Store.putTheme(t)
       reveal.snapTo(0f)
-      reveal.animateTo(1f, tween(550, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+      reveal.animateTo(1f, if (calmFx) tween(300) else tween(550, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
       snap = null
     }
   }
@@ -155,6 +162,7 @@ fun AtlasRoot(startTab: Int) {
         }
         snap?.let { img ->
           Canvas(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}) {
+            if (calmFx) { drawImage(img, alpha = 1f - reveal.value); return@Canvas }
             val o = ThemeFX.origin.takeIf { it != Offset.Zero } ?: Offset(size.width / 2, 60f)
             val maxR = hypot(max(o.x, size.width - o.x), max(o.y, size.height - o.y)) + 4
             val r = 0.5f + (maxR - 0.5f) * reveal.value
@@ -173,6 +181,8 @@ fun Shell(startTab: Int) {
   val hap = haptics()
   val sheetUp = Store.routes.isNotEmpty()
   val ctx = LocalContext.current
+  // 3.0: with animations off the tab keeps a short cross-fade and drops the slide
+  val calmTab = remember { reduceMotionFx(ctx) }
   val backScale by animateFloatAsState(if (sheetUp) 0.94f else 1f, calm(), label = "back")
   // 进入弹层时清零双击计时，回到根页面后第一次返回必定给出提示
   LaunchedEffect(sheetUp) { if (sheetUp) NavBack.lastExitTap = 0L }
@@ -195,11 +205,11 @@ fun Shell(startTab: Int) {
       for (k in 0..3) {
         if (k == tab) key(k) {
           val enter = remember { Animatable(0f) }
-          LaunchedEffect(Unit) { enter.animateTo(1f, calm(380f)) }
+          LaunchedEffect(Unit) { enter.animateTo(1f, if (calmTab) tween(160) else calm(380f)) }
           val d = LocalDensity.current
           Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = 0.35f + 0.65f * enter.value
-            translationX = (1 - enter.value) * dir * with(d) { 28.dp.toPx() }
+            translationX = if (calmTab) 0f else (1 - enter.value) * dir * with(d) { 28.dp.toPx() }
           }) {
             when (k) { 0 -> WalletScreen(); 1 -> SitesScreen(); 2 -> MapScreen(); else -> SettingsSheet(inTab = true) }
           }
@@ -317,6 +327,7 @@ fun SheetHost(r: Route) {
     is Route.EditAccount -> Store.account(r.id)?.let { AccountForm(it) }
     is Route.Picker -> PickerSheet(r.preset)
     Route.Settings -> SettingsSheet()
+    Route.Profile -> ProfileEditor()
   }
 }
 

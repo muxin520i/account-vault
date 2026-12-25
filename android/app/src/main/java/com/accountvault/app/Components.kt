@@ -125,6 +125,7 @@ val BRAND_SKINS: List<Pair<String, Skin>> = listOf(
   "#07c160" to Skin("微信绿", listOf("#6fe39b" to 0f, "#07c160" to 0.46f, "#03733a" to 1f)),
   "#12b7f5" to Skin("QQ 蓝", listOf("#8fe3ff" to 0f, "#12b7f5" to 0.46f, "#0a6fb8" to 1f)),
   "#1877f2" to Skin("Facebook 蓝", listOf("#8ab8ff" to 0f, "#1877f2" to 0.46f, "#0b4fb0" to 1f)),
+  "#1677ff" to Skin("支付宝蓝", listOf("#7fb6ff" to 0f, "#1677ff" to 0.46f, "#0a4fc4" to 1f)),
   "#1d1d1f" to Skin("石墨", listOf("#b9bcc2" to 0f, "#4a4b50" to 0.42f, "#121214" to 1f)),
 )
 
@@ -306,7 +307,7 @@ fun footNote(i: Identity): String {
   if (i.isLogin) {
     val v = Store.viaOf(i)
     if (v != null) return "绑定 " + Store.title(v)
-    return i.notes.ifEmpty { if (i.isApple) "Apple ID" else if (i.isQQ) "QQ 号" else if (i.isFacebook) "Facebook" else "微信号" }
+    return i.notes.ifEmpty { if (i.isApple) "Apple ID" else if (i.isQQ) "QQ 号" else if (i.isFacebook) "Facebook" else if (i.isAlipay) "支付宝账号" else "微信号" }
   }
   if (i.isPhone) {
     val c = carrier(i.value)
@@ -452,7 +453,16 @@ fun kindIcon(i: Identity): ImageVector = when {
 }
 
 @Composable
-fun LoginGlyph(i: Identity, size: Dp, color: Color = Color.White) = if (i.isApple) AppleGlyph(size, color) else if (i.isQQ) QQGlyph(size, color) else if (i.isFacebook) FacebookGlyph(size, color) else WeChatGlyph(size, color)
+fun LoginGlyph(i: Identity, size: Dp, color: Color = Color.White) = if (i.isApple) AppleGlyph(size, color) else if (i.isQQ) QQGlyph(size, color) else if (i.isFacebook) FacebookGlyph(size, color) else if (i.isAlipay) AlipayGlyph(size, color) else WeChatGlyph(size, color)
+
+/** 支付宝: the character 支 (not the official logo artwork), like ICON.alipay in app.js. */
+@Composable
+fun AlipayGlyph(size: Dp, color: Color = Color.White) {
+  Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    androidx.compose.material3.Text("支", color = color, fontWeight = FontWeight.ExtraBold, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.95f).toSp() }, maxLines = 1, softWrap = false,
+      style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+  }
+}
 
 /** Facebook's lowercase "f", filled: same 24×24 path as the web icon (ICON.facebook in app.js). */
 private val fbF = androidx.compose.ui.graphics.vector.PathParser().parsePathString(

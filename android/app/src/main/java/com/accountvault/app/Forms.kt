@@ -133,7 +133,7 @@ fun Segmented(options: List<Pair<String, String>>, selected: String, onPick: (St
     Row(Modifier.fillMaxSize()) {
       options.forEach { (k, name) ->
         Box(Modifier.weight(1f).fillMaxSize().press(1f) { if (k != selected) { hap(TICK); onPick(k) } }, contentAlignment = Alignment.Center) {
-          T(name, 14f, FontWeight.SemiBold)
+          T(name, if (options.size > 5) 12f else if (options.size > 4) 13f else 14f, FontWeight.SemiBold, lines = 1)
         }
       }
     }
@@ -202,6 +202,7 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
     login && provider == "apple" -> "name@icloud.com"
     login && provider == "qq" -> "10001"
     login && provider == "facebook" -> "atlas.fb"
+    login && provider == "alipay" -> "138 0000 0000"
     login -> "wxid_atlas"
     type == "email" -> "name@example.com"
     else -> "+86 138 0000 0000"
@@ -240,29 +241,31 @@ fun IdentityForm(existing: Identity?, type0: String, defaultColor: String) {
         Box(Modifier.padding(horizontal = 16.dp).padding(top = 18.dp)) {
           Segmented(listOf("email" to "邮箱", "phone" to "手机号", "login" to "登录"), type) { type = it; autoColor() }
         }
-        if (login) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          listOf("wechat", "qq", "facebook", "apple").forEach { p ->
+        if (login) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf("wechat", "qq", "facebook", "apple", "alipay").forEach { p ->
             val on = provider == p
             val c = hex(providerColor(p)).let { if (p == "apple" && pal.dark) Color.White else it }
-            Row(Modifier.weight(1f).height(40.dp).press(0.95f) { if (!on) { hap(TICK); provider = p; autoColor() } }.clip(CircleShape)
-              .background(if (on) c.copy(alpha = 0.18f) else pal.glass).border(if (on) 1.5.dp else 0.dp, if (on) c else Color.Transparent, CircleShape),
+            Row(Modifier.height(40.dp).press(0.95f) { if (!on) { hap(TICK); provider = p; autoColor() } }.clip(CircleShape)
+              .background(if (on) c.copy(alpha = 0.18f) else pal.glass).border(if (on) 1.5.dp else 0.dp, if (on) c else Color.Transparent, CircleShape)
+              .padding(horizontal = 12.dp),
               horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
               LoginGlyph(Identity("_", "login", provider = p), 16.dp, if (on) c else pal.secondary)
               Spacer(Modifier.width(4.dp))
-              T(when (p) { "apple" -> "Apple"; "qq" -> "QQ"; "facebook" -> "FB"; else -> "微信" }, 14f, FontWeight.SemiBold, if (on) pal.primary else pal.secondary)
+              T(when (p) { "apple" -> "Apple"; "qq" -> "QQ"; "facebook" -> "FB"; "alipay" -> "支付宝"; else -> "微信" }, 14f, FontWeight.SemiBold, if (on) pal.primary else pal.secondary)
             }
           }
         }
-        FormGroup(when { login && provider == "apple" -> "Apple ID"; login && provider == "qq" -> "QQ 号"; login && provider == "facebook" -> "Facebook 账号"; login -> "微信号"; type == "email" -> "地址"; else -> "号码" },
-          if (login && value.isNotBlank() && !valid) (if (provider == "qq") "QQ 号是 5 到 12 位数字，或填 QQ 邮箱。" else if (provider == "facebook") "填一下 Facebook 用户名、ID、邮箱或手机号。" else "Apple ID 是邮箱或手机号。") else null) {
+        FormGroup(when { login && provider == "apple" -> "Apple ID"; login && provider == "qq" -> "QQ 号"; login && provider == "facebook" -> "Facebook 账号"; login && provider == "alipay" -> "支付宝账号"; login -> "微信号"; type == "email" -> "地址"; else -> "号码" },
+          if (login && value.isNotBlank() && !valid) (if (provider == "qq") "QQ 号是 5 到 12 位数字，或填 QQ 邮箱。" else if (provider == "facebook") "填一下 Facebook 用户名、ID、邮箱或手机号。" else if (provider == "alipay") "支付宝账号是手机号或邮箱。" else "Apple ID 是邮箱或手机号。") else null) {
           Field(value, { value = it }, when {
             login && provider == "apple" -> "name@icloud.com 或手机号"
             login && provider == "qq" -> "QQ 号或 QQ 邮箱"
             login && provider == "facebook" -> "用户名、ID、邮箱或手机号"
+            login && provider == "alipay" -> "支付宝绑定的手机号或邮箱"
             login -> "wxid 或自定义微信号"
             type == "email" -> "name@example.com"
             else -> "+86 138 0000 0000"
-          }, if (login && provider == "apple") KeyboardType.Email else if (login && provider == "qq") KeyboardType.Ascii else if (login) KeyboardType.Text else if (type == "email") KeyboardType.Email else KeyboardType.Phone)
+          }, if (login && provider == "apple") KeyboardType.Email else if (login && (provider == "qq" || provider == "alipay")) KeyboardType.Ascii else if (login) KeyboardType.Text else if (type == "email") KeyboardType.Email else KeyboardType.Phone)
           Divider()
           Field(label, { label = it }, "标签：主力、小号、工作…")
         }

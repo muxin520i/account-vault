@@ -90,6 +90,12 @@ fun MapScreen() {
   // 减弱动态效果 (animator duration scale 0): jumps instead of glides
   val ctx = LocalContext.current
   val still = remember { reduceMotion(ctx) }
+  // 3.0 (like iOS Motion.mapMove): focus / zoom moves are slower than calm() so a whole column rearranging stays easy
+  // on the eye (~0.62 s, the threads follow the same values); with animations off a short 0.3 s ease, never a jump
+  val move: androidx.compose.animation.core.AnimationSpec<Float> = remember(still) {
+    if (still) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+    else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 210f)
+  }
   // every visit replays the build-up: cards settle in, then threads draw from the cards to the apps
   val clock = remember { Animatable(0f) }
   LaunchedEffect(Unit) { clock.animateTo(3.2f, tween(3200, easing = LinearEasing)) }
@@ -175,12 +181,12 @@ fun MapScreen() {
       val appIndex = apps.withIndex().associate { it.value.id to it.index }
 
       // threads
-      val focusAlpha = ids.associate { i -> i.id to key(i.id) { animateFloatAsState(if (f == null || f == i.id || i.id in lit) 1f else 0.1f, calm(), label = "f").value } }
+      val focusAlpha = ids.associate { i -> i.id to key(i.id) { animateFloatAsState(if (f == null || f == i.id || i.id in lit) 1f else 0.1f, move, label = "f").value } }
       // every node glides to its row with the same spring, and the threads are drawn to where the nodes are now
-      val cardY = ids.mapIndexed { k, i -> key(i.id) { animateFloatAsState(cardAt[k], calm(), label = "cy").value } }
-      val appYs = apps.mapIndexed { j, a -> key(a.id) { animateFloatAsState(appY(rowOf[j]), calm(), label = "ay").value } }
-      val cardOn = ids.mapIndexed { k, i -> key(i.id) { animateFloatAsState(if (hiddenCard(k)) 0f else 1f, calm(), label = "co").value } }
-      val appOn = apps.mapIndexed { j, a -> key(a.id) { animateFloatAsState(if (hiddenApp(j)) 0f else 1f, calm(), label = "ao").value } }
+      val cardY = ids.mapIndexed { k, i -> key(i.id) { animateFloatAsState(cardAt[k], move, label = "cy").value } }
+      val appYs = apps.mapIndexed { j, a -> key(a.id) { animateFloatAsState(appY(rowOf[j]), move, label = "ay").value } }
+      val cardOn = ids.mapIndexed { k, i -> key(i.id) { animateFloatAsState(if (hiddenCard(k)) 0f else 1f, move, label = "co").value } }
+      val appOn = apps.mapIndexed { j, a -> key(a.id) { animateFloatAsState(if (hiddenApp(j)) 0f else 1f, move, label = "ao").value } }
       val cols = ids.associate { it.id to hex(it.color) }
       Canvas(Modifier.fillMaxSize()) {
         val pm = PathMeasure()
@@ -213,8 +219,8 @@ fun MapScreen() {
         val home = homeLabels[g]
         if (home != null) key("g$g") {
           val at = leftCol.labelY[g]
-          val y by animateFloatAsState(at ?: home, calm(), label = "gy")
-          val a by animateFloatAsState(if (zoomed || at == null) 0f else 1f, calm(), label = "ga")
+          val y by animateFloatAsState(at ?: home, move, label = "gy")
+          val a by animateFloatAsState(if (zoomed || at == null) 0f else 1f, move, label = "ga")
           T(name, 12f, FontWeight.SemiBold, pal.secondary, Modifier.offset(18.dp, y.dp).graphicsLayer { alpha = a })
         }
       }
@@ -222,7 +228,7 @@ fun MapScreen() {
       val pinName = remember { IntArray(1) }
       leftCol.pinGroup?.let { pinName[0] = it }
       key("pin") {
-        val a by animateFloatAsState(if (leftCol.pinGroup != null) 1f else 0f, calm(), label = "pa")
+        val a by animateFloatAsState(if (leftCol.pinGroup != null) 1f else 0f, move, label = "pa")
         if (a > 0.01f) T(names[pinName[0]], 12f, FontWeight.SemiBold, pal.secondary, Modifier.offset(18.dp, 0.dp).graphicsLayer { alpha = a })
       }
 
@@ -239,21 +245,21 @@ fun MapScreen() {
       // keyed by id: a node's animation / press state stays with that node when one above it is deleted
       ids.forEachIndexed { k, i -> key(i.id) {
         val p = ease((t - k * 0.05f) / 0.5f)
-        val sel by animateFloatAsState(if (f == i.id) 1.04f else 1f, calm(), label = "sel")
-        val dim by animateFloatAsState(if (f == null || f == i.id || i.id in lit) 1f else 0.4f, calm(), label = "dim")
+        val sel by animateFloatAsState(if (f == i.id) 1.015f else 1f, move, label = "sel")
+        val dim by animateFloatAsState(if (f == null || f == i.id || i.id in lit) 1f else 0.4f, move, label = "dim")
         val on = cardOn[k]
         Box(Modifier.offset((16 - 26 * (1 - p)).dp, cardY[k].dp).graphicsLayer {
-          alpha = p * dim * on; val s = (0.92f + 0.08f * p) * sel * (0.94f + 0.06f * on); scaleX = s; scaleY = s
-        }.press(enabled = !hiddenCard(k)) { tapCard(i.id) }) { MiniCard(i, L.dp, cardH.dp, members[i.id] ?: listOf(i.id)) }
+          alpha = p * dim * on; val s = (0.92f + 0.08f * p) * sel * (0.96f + 0.04f * on); scaleX = s; scaleY = s
+        }.press(0.985f, enabled = !hiddenCard(k)) { tapCard(i.id) }) { MiniCard(i, L.dp, cardH.dp, members[i.id] ?: listOf(i.id)) }
       } }
       apps.forEachIndexed { j, a -> key(a.id) {
         val p = ease((t - (0.1f + j * 0.02f)) / 0.5f)
-        val dim by animateFloatAsState(if (a.id in linked) 1f else 0.3f, calm(), label = "adim")
-        val sel by animateFloatAsState(if (f == MapModel.APP + a.id) 1.04f else 1f, calm(), label = "asel")
+        val dim by animateFloatAsState(if (a.id in linked) 1f else 0.3f, move, label = "adim")
+        val sel by animateFloatAsState(if (f == MapModel.APP + a.id) 1.015f else 1f, move, label = "asel")
         val on = appOn[j]
         // like a card: the first tap focuses the App, a second tap on the focused one opens it (in 只看它: opens at once)
         Row(Modifier.offset((rx + 18 * (1 - p) + 12 * (1 - on)).dp, appYs[j].dp).graphicsLayer { alpha = p * dim * on; scaleX = sel; scaleY = sel }
-          .width((width - 16 - rx).dp).height(appH.dp).press(enabled = !hiddenApp(j)) {
+          .width((width - 16 - rx).dp).height(appH.dp).press(0.985f, enabled = !hiddenApp(j)) {
             lastTap = null; pendingOpen?.cancel(); pendingOpen = null
             if (zoomed || f == MapModel.APP + a.id) Store.push(Route.AccountR(a.id)) else focus = MapModel.APP + a.id
           }

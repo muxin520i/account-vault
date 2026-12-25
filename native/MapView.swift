@@ -20,7 +20,7 @@ struct MapView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let dbl: CFTimeInterval = 0.32
   /// node moves: a spring, or nothing at all with 减弱动态效果
-  var move: Animation? { reduceMotion ? nil : Motion.smooth }
+  var move: Animation? { reduceMotion ? Motion.calm : Motion.mapMove }
 
   let cardH: CGFloat = 64, cardGap: CGFloat = 12, appH: CGFloat = 46, appGap: CGFloat = 8, groupGap: CGFloat = 30
 
@@ -203,9 +203,9 @@ struct MapView: View {
         let k = e.offset, i = e.element
         let gone = pl.hiddenIds.contains(i.id)
         let shown: Double = cur == nil || cur == i.id || lit.contains(i.id) ? 1 : 0.4
-        let scale: CGFloat = gone ? 0.94 : cur == i.id ? 1.04 : drawn ? 1 : 0.92
+        let scale: CGFloat = gone ? 0.96 : cur == i.id ? 1.015 : drawn ? 1 : 0.92
         Button { tapCard(i.id, current: cur) } label: { face(i, members: m.members[i.id] ?? [i.id], width: L).equatable() }
-          .buttonStyle(PressStyle())
+          .buttonStyle(MapPress())
           .opacity(drawn && !gone ? shown : 0)
           .scaleEffect(scale)
           .offset(x: drawn ? 16 : -10, y: pl.idY[k])
@@ -227,10 +227,10 @@ struct MapView: View {
           MapAppFace(name: a.name, domain: a.domain, icon: a.icon, text: store.appLabel(a),
                      width: width - 16 - rx, height: appH).equatable()
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(MapPress())
         .foregroundStyle(.primary)
         .opacity(drawn && !gone ? shown : 0)
-        .scaleEffect(cur == "a:" + a.id ? 1.04 : 1)
+        .scaleEffect(cur == "a:" + a.id ? 1.015 : 1)
         .offset(x: ax, y: pl.appY[j])
         .allowsHitTesting(!gone)
         .accessibilityHidden(gone)
@@ -250,7 +250,7 @@ struct MapView: View {
       .background(Color.primary.opacity(0.1), in: Capsule())
       .contentShape(Capsule())
     }
-    .buttonStyle(PressStyle())
+    .buttonStyle(MapPress())
     .foregroundStyle(.secondary)
   }
 
@@ -519,9 +519,9 @@ final class MapThreadsView: UIView {
           self.layer.addSublayer(l); layers[s.id] = l
         }
         let to = MapThreadsView.path(s)
-        // the same spring as the nodes (Motion.smooth), from wherever the thread is drawn right now
+        // the same spring as the nodes (Motion.mapMove), from wherever the thread is drawn right now
         if let from, from != to {
-          let a = CASpringAnimation(perceptualDuration: 0.45, bounce: 0)
+          let a = CASpringAnimation(perceptualDuration: 0.62, bounce: 0)
           a.keyPath = "path"; a.fromValue = from; a.toValue = to
           a.duration = a.settlingDuration; a.beginTime = now
           l.add(a, forKey: "move")
@@ -575,5 +575,15 @@ final class MapThreadsView: UIView {
       }
       CATransaction.commit()
     }
+  }
+}
+
+/// 3.0: a softer press for the map's cards: a slight dip that eases back, so the tap and the focus move that
+/// follows read as one calm motion instead of a quick shrink-and-pop
+struct MapPress: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .scaleEffect(configuration.isPressed ? 0.985 : 1)
+      .animation(configuration.isPressed ? .easeOut(duration: 0.18) : .spring(duration: 0.5, bounce: 0), value: configuration.isPressed)
   }
 }

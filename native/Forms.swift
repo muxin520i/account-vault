@@ -36,14 +36,14 @@ struct IdentityForm: View {
     switch type {
     case "email": return "name@example.com"
     case "phone": return "+86 138 0000 0000"
-    default: return provider == "apple" ? "name@icloud.com 或手机号" : provider == "qq" ? "QQ 号或 QQ 邮箱" : provider == "facebook" ? "用户名、ID、邮箱或手机号" : "wxid 或自定义微信号"
+    default: return provider == "apple" ? "name@icloud.com 或手机号" : provider == "qq" ? "QQ 号或 QQ 邮箱" : provider == "facebook" ? "用户名、ID、邮箱或手机号" : provider == "alipay" ? "支付宝绑定的手机号或邮箱" : "wxid 或自定义微信号"
     }
   }
   var sample: String {
     switch type {
     case "email": return "name@example.com"
     case "phone": return "+86 138 0000 0000"
-    default: return provider == "apple" ? "name@icloud.com" : provider == "qq" ? "10001" : provider == "facebook" ? "atlas.fb" : "wxid_example"
+    default: return provider == "apple" ? "name@icloud.com" : provider == "qq" ? "10001" : provider == "facebook" ? "atlas.fb" : provider == "alipay" ? "138 0000 0000" : "wxid_example"
     }
   }
   /// emails and phones a login card can be bound to
@@ -79,24 +79,28 @@ struct IdentityForm: View {
         .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
         if isLogin {
           Section {
-            HStack(spacing: 10) {
-              providerPill("wechat", "微信")
-              providerPill("qq", "QQ")
-              providerPill("facebook", "Facebook")
-              providerPill("apple", "Apple")
+            ScrollView(.horizontal, showsIndicators: false) {
+              HStack(spacing: 8) {
+                providerPill("wechat", "微信")
+                providerPill("qq", "QQ")
+                providerPill("facebook", "Facebook")
+                providerPill("apple", "Apple")
+                providerPill("alipay", "支付宝")
+              }
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
           }
         }
         Section {
           TextField(placeholder, text: $value)
-            .keyboardType(type == "email" || (isLogin && provider == "apple") ? .emailAddress : type == "phone" ? .phonePad : (isLogin && provider == "qq") ? .numbersAndPunctuation : .asciiCapable)
+            .keyboardType(type == "email" || (isLogin && provider == "apple") ? .emailAddress : type == "phone" ? .phonePad : (isLogin && (provider == "qq" || provider == "alipay")) ? .numbersAndPunctuation : .asciiCapable)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
           TextField("标签：主力、小号、工作…", text: $label)
         } header: { Text(fieldTitle) } footer: {
           if isLogin && provider == "apple" && !trimmed.isEmpty && !valid { Text("Apple ID 是邮箱或手机号。") }
           if isLogin && provider == "qq" && !trimmed.isEmpty && !valid { Text("QQ 号是 5 到 12 位数字，或填 QQ 邮箱。") }
           if isLogin && provider == "facebook" && !trimmed.isEmpty && !valid { Text("填一下 Facebook 用户名、ID、邮箱或手机号。") }
+          if isLogin && provider == "alipay" && !trimmed.isEmpty && !valid { Text("支付宝账号是手机号或邮箱。") }
         }
         if type == "phone" {
           Section {
@@ -156,7 +160,7 @@ struct IdentityForm: View {
     switch type {
     case "email": return "地址"
     case "phone": return "号码"
-    default: return provider == "apple" ? "Apple ID" : provider == "qq" ? "QQ 号" : provider == "facebook" ? "Facebook 账号" : "微信号"
+    default: return provider == "apple" ? "Apple ID" : provider == "qq" ? "QQ 号" : provider == "facebook" ? "Facebook 账号" : provider == "alipay" ? "支付宝账号" : "微信号"
     }
   }
 
@@ -167,7 +171,7 @@ struct IdentityForm: View {
         LoginGlyph(provider: p, size: 15, filled: true)
         Text(name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
       }
-      .frame(maxWidth: .infinity).frame(height: 40)
+      .padding(.horizontal, 12).frame(height: 40)
       .foregroundStyle(on ? Color.white : Color.primary)
       .background(on ? AnyShapeStyle(skinGradient(loginDefaultColor(p))) : AnyShapeStyle(.glass), in: Capsule())
     }

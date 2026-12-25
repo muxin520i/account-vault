@@ -797,6 +797,7 @@ html[data-theme=light] .hero-edit{background:#e5e5ea}
 .prov-pills button svg{width:18px;height:18px}
 .prov-pills button:active{transform:scale(.95)}
 .prov-pills button.on[data-p=wechat]{background:#07c160;color:#fff}
+.prov-pills button.on[data-p=alipay]{background:#1677ff;color:#fff}
 .prov-pills button.on[data-p=apple]{background:#e5e5ea;color:#000}
 html[data-theme=light] .prov-pills button.on[data-p=apple]{background:#1d1d1f;color:#fff}
 .cat-list.indirect .reel{opacity:.85}

@@ -17,11 +17,20 @@ struct SettingsSheet: View {
   var inTab = false
   @State private var exporting = false
   @State private var importing = false
+  @State private var editingProfile = false
   @State private var doc = BackupDoc(data: Data())
 
   var body: some View {
     NavigationStack {
       Form {
+        Section {
+          Button { editingProfile = true } label: {
+            HStack(spacing: 12) {
+              AvatarView(size: 34)
+              Text("头像与昵称")
+            }
+          }
+        }
         Section {
           NavigationLink { SyncView() } label: {
             HStack {
@@ -69,6 +78,7 @@ struct SettingsSheet: View {
       }
       .tint(.accentColor)
       .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
+      .sheet(isPresented: $editingProfile) { ProfileEditor().environment(store) }
       .toolbar {
         if !inTab {
           ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.bold() }

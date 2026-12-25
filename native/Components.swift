@@ -32,6 +32,7 @@ let LOGIN_SKINS: [(String, Skin)] = [
   ("#07c160", Skin(name: "微信绿", stops: [("#6be39b", 0), ("#07c160", 0.45), ("#03704f", 1)])),
   ("#12b7f5", Skin(name: "QQ 蓝", stops: [("#8fe3ff", 0), ("#12b7f5", 0.46), ("#0a6fb8", 1)])),
   ("#1877f2", Skin(name: "Facebook 蓝", stops: [("#8ab8ff", 0), ("#1877f2", 0.46), ("#0b4fb0", 1)])),
+  ("#1677ff", Skin(name: "支付宝蓝", stops: [("#7fb6ff", 0), ("#1677ff", 0.46), ("#0a4fc4", 1)])),
   ("#1d1d1f", Skin(name: "石墨", stops: [("#b4b6bb", 0), ("#55575d", 0.36), ("#1d1d1f", 1)])),
 ]
 
@@ -385,6 +386,9 @@ struct LoginGlyph: View {
   var body: some View {
     if provider == "qq" {
       Text("QQ").font(.system(size: size * 0.82, weight: .heavy, design: .rounded)).fixedSize()
+    } else if provider == "alipay" {
+      // 支付宝: the character 支 (not the official logo artwork)
+      Text("支").font(.system(size: size * 0.95, weight: .heavy)).fixedSize()
     } else if provider == "facebook" {
       FacebookF().frame(width: size * 1.15, height: size * 1.15)
     } else {
@@ -477,7 +481,7 @@ struct WalletCard: View {
   func footNote(_ i: Identity) -> String {
     if i.isLogin {
       if let v = store.via(i) { return "绑定 " + store.title(v) }
-      return i.notes.isEmpty ? (i.isApple ? "Apple ID" : i.isQQ ? "QQ 号" : i.isFacebook ? "Facebook" : "微信号") : i.notes
+      return i.notes.isEmpty ? (i.isApple ? "Apple ID" : i.isQQ ? "QQ 号" : i.isFacebook ? "Facebook" : i.isAlipay ? "支付宝账号" : "微信号") : i.notes
     }
     if i.isPhone {
       let c = carrier(i.value)
@@ -589,6 +593,10 @@ enum Motion {
   static let press = Animation.interactiveSpring(response: 0.26, dampingFraction: 0.86, blendDuration: 0.12)
   static let snappy = Animation.spring(duration: 0.32, bounce: 0)
   static let smooth = Animation.spring(duration: 0.45, bounce: 0)
+  /// the relationship map: focus / zoom moves, slower than smooth so a whole column rearranging stays easy on the eye
+  /// 减弱动态效果: no springs or slides, but still a soft ease, so things never jump in one frame
+  static let calm = Animation.easeInOut(duration: 0.3)
+  static let mapMove = Animation.spring(duration: 0.62, bounce: 0)
   static let gentle = Animation.spring(duration: 0.6, bounce: 0)
   static let tab = Animation.spring(duration: 0.4, bounce: 0)
 }

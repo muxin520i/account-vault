@@ -36,6 +36,10 @@ struct RootView: View {
       SettingsSheet(inTab: true).tabEnter(3, tab: tab, dir: dir).tag(3).tabItem { Label("设置", systemImage: "gearshape.fill") }
     }
     .environment(\.selectedTab, tab)
+    // 3.0: one Glow behind the whole TabView. While the tab bar cross-fades two pages both are part
+    // transparent for a few frames, and what showed through was the bare window (black): a dark flash on
+    // every switch. Now the dip lands on the same page colour, so the switch is a clean cross-fade.
+    .background(Glow().ignoresSafeArea())
     .sensoryFeedback(.selection, trigger: tab)
     .onChange(of: store.theme) { _, t in ThemeFX.apply(t) }
     .sheet(item: Binding(get: { store.route }, set: { r in store.route = r })) { r in sheet(r) }
@@ -158,6 +162,7 @@ extension EnvironmentValues {
 /// page is off screen, so it never flashes before animating.
 struct TabEnter: ViewModifier {
   let index: Int, tab: Int, dir: CGFloat
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shown: Bool
   @State private var selected: Bool
   init(index: Int, tab: Int, dir: CGFloat) {
@@ -169,7 +174,8 @@ struct TabEnter: ViewModifier {
     // scroll insets) is never pulled into the spring, so the title doesn't slide around.
     content
       .animation(Motion.tab) {
-        $0.opacity(shown ? 1 : 0.35).offset(x: shown ? 0 : dir * 28)
+        // 减弱动态效果 keeps the cross-fade (Apple's own substitute for motion) and drops only the slide
+        $0.opacity(shown ? 1 : (reduceMotion ? 0 : 0.35)).offset(x: shown || reduceMotion ? 0 : dir * 28)
       }
       .onChange(of: tab) { old, t in
         selected = t == index
@@ -220,14 +226,27 @@ extension View {
     guard store.theme != theme else { return }
     let wins = appWindows()
     let key = wins.first(where: \.isKeyWindow) ?? wins.first
-    let screenSnap: UIView? = key?.windowScene?.screen.snapshotView(afterScreenUpdates: false)
-    let snapOpt: UIView? = screenSnap ?? key?.snapshotView(afterScreenUpdates: false)
+    // A real bitmap of the window, not snapshotView(): that returns a render-server replicant, which on
+    // the 关系图 page didn't hold the old frame. drawHierarchy is one CPU render (a frame or so) but it
+    // is a frozen picture of exactly what was on screen.
+    let snapOpt: UIView? = key.flatMap { w -> UIView? in
+      let f = UIGraphicsImageRendererFormat(for: w.traitCollection); f.opaque = true
+      var drew = false
+      let img = UIGraphicsImageRenderer(bounds: w.bounds, format: f).image { _ in
+        drew = w.drawHierarchy(in: w.bounds, afterScreenUpdates: false)
+      }
+      // 3.0.1: a failed draw leaves an all-black opaque picture; use the system snapshot instead of flashing black
+      guard drew else { return nil }
+      let v = UIImageView(image: img); v.contentMode = .scaleToFill
+      return v
+    } ?? key?.snapshotView(afterScreenUpdates: false)
     let haptic = UIImpactFeedbackGenerator(style: .light)
     haptic.prepare()
-    guard let win = key, let scene = win.windowScene,
-          !UIAccessibility.isReduceMotionEnabled, overlay == nil, let snap = snapOpt else {
+    guard let win = key, let scene = win.windowScene, let snap = snapOpt else {
       commit(theme, store: store, wins); haptic.impactOccurred(); return
     }
+    // a reveal still on screen (a quick second tap): drop it, so this switch animates instead of snapping
+    if let o = overlay { o.isHidden = true; o.subviews.forEach { $0.removeFromSuperview() }; overlay = nil }
     let b = scene.screen.bounds
     let ov = UIWindow(windowScene: scene)
     ov.frame = b; ov.windowLevel = .statusBar + 1; ov.isUserInteractionEnabled = false
@@ -254,23 +273,45 @@ extension View {
     ov.isHidden = false; overlay = ov
     commit(theme, store: store, wins)
 
-    let a = CABasicAnimation(keyPath: "path")
-    a.fromValue = hole(0.5); a.toValue = hole(r)
-    a.duration = 0.52
-    a.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)   // fast out, long settle
-    a.fillMode = .backwards
     let d = RevealDelegate()
     d.started = { haptic.impactOccurred() }
     d.finished = { ov.isHidden = true; ov.subviews.forEach { $0.removeFromSuperview() }; if overlay === ov { overlay = nil } }
-    a.delegate = d
-    mask.add(a, forKey: "reveal")
+    if UIAccessibility.isReduceMotionEnabled {
+      // 减弱动态效果: the old theme cross-fades away in place, no expanding circle
+      holder.layer.mask = nil
+      let a = CABasicAnimation(keyPath: "opacity")
+      a.fromValue = 1; a.toValue = 0; a.duration = 0.35
+      a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      a.fillMode = .forwards; a.isRemovedOnCompletion = false
+      a.delegate = d
+      holder.layer.add(a, forKey: "reveal")
+    } else {
+      let a = CABasicAnimation(keyPath: "path")
+      a.fromValue = hole(0.5); a.toValue = hole(r)
+      a.duration = 0.52
+      a.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)   // fast out, long settle
+      a.fillMode = .backwards
+      a.delegate = d
+      mask.add(a, forKey: "reveal")
+    }
     CATransaction.commit()
   }
   /// Keeps windows in sync with the stored theme (launch, external changes). No-op when equal.
   static func apply(_ theme: String) {
     let st = style(theme)
     appWindows().forEach { if $0.overrideUserInterfaceStyle != st { $0.overrideUserInterfaceStyle = st } }
+    // the app's own window under everything: the page colour (Glow's base), never the default black.
+    // 3.0.1: only that window. 3.0 painted every window in the scene, and that includes the system's full-screen
+    // text-effects / keyboard windows that sit above the app and must stay clear: after a theme switch the whole
+    // screen went black (深色) or grey (浅色).
+    appWindows().filter(isPageWindow).forEach { if $0.backgroundColor != pageColor { $0.backgroundColor = pageColor } }
   }
+  private static func isPageWindow(_ w: UIWindow) -> Bool {
+    let n = NSStringFromClass(type(of: w))
+    return w.windowLevel == .normal && w.rootViewController != nil && !n.contains("TextEffects") && !n.contains("Keyboard") && !n.contains("Remote")
+  }
+  /// the plain page colour (Glow's base): black in dark, #f2f2f7 in light
+  static let pageColor = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(red: 0xf2 / 255, green: 0xf2 / 255, blue: 0xf7 / 255, alpha: 1) }
 }
 
 final class RevealDelegate: NSObject, CAAnimationDelegate {

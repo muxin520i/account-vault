@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -138,6 +139,9 @@ fun SettingsMain(inTab: Boolean = false, go: (String) -> Unit) {
   Column {
     SheetBar(null, "设置", if (inTab) null else "完成") { Store.pop() }
     FormScroll {
+      FormGroup {
+        SettingRow(Icons.Outlined.Person, "头像与昵称", trailing = { AvatarView(30.dp) }, chevron = true) { Store.push(Route.Profile) }
+      }
       FormGroup {
         SettingRow(Icons.Outlined.Cloud, "加密同步", trailing = { T(syncStatus(), 14f, color = pal.secondary) }, chevron = true) { go("sync") }
       }

@@ -75,11 +75,13 @@ import java.time.ZoneId
 import kotlin.math.abs
 
 @Composable
-fun TopButtons() {
+fun TopButtons(leading: (@Composable () -> Unit)? = null) {
   var menu by remember { mutableStateOf(false) }
   val hap = haptics()
   Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+    // a page may put its own button on the left (网站与 App: 排列方式)
+    if (leading != null) { leading(); Spacer(Modifier.weight(1f)) }
     val light = Store.theme == "light"
     RoundButton(Modifier.onGloballyPositioned { ThemeFX.origin = it.boundsInRoot().center }, onClick = {
       hap(TICK); val t = if (Store.theme == "light") "dark" else "light"
@@ -233,7 +235,7 @@ fun AddCard(kind: String, modifier: Modifier = Modifier) {
       Icon(Icons.Filled.Add, null, Modifier.size(30.dp), tint = pal.secondary)
       Spacer(Modifier.height(10.dp))
       T(when {
-        kind == "login" -> "添加微信、QQ、Facebook 或 Apple 账号"
+        kind == "login" -> if (Store.data.identities.any { it.isFacebook || it.isAlipay }) "添加微信、QQ、Facebook、Apple 或支付宝" else "添加微信、QQ、Apple 或支付宝"
         Store.data.identities.isEmpty() -> "从一个邮箱或手机号开始"
         kind == "phone" -> "添加手机号"
         else -> "添加邮箱"
